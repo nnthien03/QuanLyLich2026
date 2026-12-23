@@ -228,7 +228,7 @@ namespace LichHay
                 if (st.Image != null) imgP.SetImageBitmap(st.Image);
                 pRow.AddView(imgP);
                 var pText = new LinearLayout(this) { Orientation = Orientation.Vertical, LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) };
-                var tvClock = new TextView(this) { Text = now.ToString("HH:mm:ss"), Gravity = GravityFlags.Center };
+                var tvClock = new TextView(this) { Text = _prefs.GetInt("test_slot", -1) >= 0 ? $"{QuanGiaData.Slots[_prefs.GetInt("test_slot", 0)].Hour:00}:{QuanGiaData.Slots[_prefs.GetInt("test_slot", 0)].Minute:00}:00" : now.ToString("HH:mm:ss"), Gravity = GravityFlags.Center };
                 tvClock.SetTextSize(Android.Util.ComplexUnitType.Sp, 32f); tvClock.SetTextColor(Color.Rgb(17, 24, 39)); tvClock.SetTypeface(null, TypefaceStyle.Bold);
                 pText.AddView(tvClock);
                 var tvQ = new TextView(this) { Text = QuanGiaData.GetQuote(st.Category, now), Gravity = GravityFlags.Center };

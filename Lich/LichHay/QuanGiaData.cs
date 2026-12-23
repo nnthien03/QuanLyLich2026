@@ -21,27 +21,27 @@ namespace LichHay
     {
         public static readonly List<TimeSlot> Slots = new List<TimeSlot>
         {
-            new TimeSlot(6, 0, "Th?c d?y", "grid_ngay_1", 3, 2, 0),
-            new TimeSlot(6, 30, "C?m s?c pin", "grid_ngay_1", 3, 2, 1),
-            new TimeSlot(7, 0, "Chu?n b? ?i l?m", "grid_ngay_1", 3, 2, 2),
-            new TimeSlot(7, 30, "B?t ??u ?i", "di_lam", 1, 1, 0),
-            new TimeSlot(8, 0, "V?o l?m", "grid_ngay_1", 3, 2, 3),
-            new TimeSlot(9, 15, "T?p trung", "grid_ngay_1", 3, 2, 4),
-            new TimeSlot(10, 30, "?i ch?n c?m", "grid_ngay_1", 3, 2, 5),
-            new TimeSlot(11, 50, "R?a tay", "grid_ngay_2", 3, 2, 0),
-            new TimeSlot(12, 0, "?n c?m", "grid_ngay_2", 3, 2, 1),
-            new TimeSlot(12, 15, "Chu?n b? ng? tr?a", "grid_ngay_2", 3, 2, 2),
-            new TimeSlot(12, 30, "Ng? tr?a", "grid_ngay_2", 3, 2, 3),
-            new TimeSlot(13, 15, "D?y chi?u", "grid_ngay_2", 3, 2, 4),
-            new TimeSlot(13, 45, "L?m ca chi?u", "grid_ngay_2", 3, 2, 5),
-            new TimeSlot(15, 15, "T?ng t?c chi?u", "grid_ngay_3", 3, 2, 0),
-            new TimeSlot(17, 0, "Chu?n b? v?", "grid_ngay_3", 3, 2, 1),
+            new TimeSlot(6, 0, "Th\u1EE9c d\u1EADy", "grid_ngay_1", 3, 2, 0),
+            new TimeSlot(6, 30, "C\u1EAFm s\u1EA1c pin", "grid_ngay_1", 3, 2, 1),
+            new TimeSlot(7, 0, "Chu\u1EA9n b\u1ECB \u0111i l\u00E0m", "grid_ngay_1", 3, 2, 2),
+            new TimeSlot(7, 30, "B\u1EAFt \u0111\u1EA7u \u0111i", "di_lam", 1, 1, 0),
+            new TimeSlot(8, 0, "V\u00E0o l\u00E0m", "grid_ngay_1", 3, 2, 3),
+            new TimeSlot(9, 15, "T\u1EADp trung", "grid_ngay_1", 3, 2, 4),
+            new TimeSlot(10, 30, "\u0110i ch\u1ECDn c\u01A1m", "grid_ngay_1", 3, 2, 5),
+            new TimeSlot(11, 50, "R\u1EEDa tay", "grid_ngay_2", 3, 2, 0),
+            new TimeSlot(12, 0, "\u0102n c\u01A1m", "grid_ngay_2", 3, 2, 1),
+            new TimeSlot(12, 15, "Chu\u1EA9n b\u1ECB ng\u1EE7 tr\u01B0a", "grid_ngay_2", 3, 2, 2),
+            new TimeSlot(12, 30, "Ng\u1EE7 tr\u01B0a", "grid_ngay_2", 3, 2, 3),
+            new TimeSlot(13, 15, "D\u1EADy chi\u1EC1u", "grid_ngay_2", 3, 2, 4),
+            new TimeSlot(13, 45, "L\u00E0m ca chi\u1EC1u", "grid_ngay_2", 3, 2, 5),
+            new TimeSlot(15, 15, "T\u0103ng t\u1ED1c chi\u1EC1u", "grid_ngay_3", 3, 2, 0),
+            new TimeSlot(17, 0, "Chu\u1EA9n b\u1ECB v\u1EC1", "grid_ngay_3", 3, 2, 1),
             new TimeSlot(17, 30, "Tan ca", "grid_ngay_3", 3, 2, 2),
-            new TimeSlot(17, 40, "V? t?i nh?", "grid_ngay_3", 3, 2, 3),
-            new TimeSlot(18, 0, "T?m r?a & ?n c?m t?i", "grid_ngay_4", 3, 2, 0),
-            new TimeSlot(18, 30, "Ngh? ng?i", "grid_ngay_4", 3, 2, 2),
-            new TimeSlot(20, 30, "Th? gi?n t?i", "grid_ngay_5", 3, 2, 0),
-            new TimeSlot(22, 0, "?i ng?", "grid_ngay_5", 3, 2, 3)
+            new TimeSlot(17, 40, "V\u1EC1 t\u1EDBi nh\u00E0", "grid_ngay_3", 3, 2, 3),
+            new TimeSlot(18, 0, "T\u1EAFm r\u1EEDa & \u0102n c\u01A1m t\u1ED1i", "grid_ngay_4", 3, 2, 0),
+            new TimeSlot(18, 30, "Ngh\u1EC9 ng\u01A1i", "grid_ngay_4", 3, 2, 2),
+            new TimeSlot(20, 30, "Th\u01B0 gi\u00E3n t\u1ED1i", "grid_ngay_5", 3, 2, 0),
+            new TimeSlot(22, 0, "\u0110i ng\u1EE7", "grid_ngay_5", 3, 2, 3)
         };
 
         public static int GetCurrentSlotIndex(DateTime now)

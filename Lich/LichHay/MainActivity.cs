@@ -213,17 +213,67 @@ namespace LichHay
         }
         private void RenderSettingsTab()
         {
-            if (_settingsPage > 0) { var btnBack = MakeChipBtn("\u2190 Quay l\u1EA1i Ti\u1EC7n \u00CDch & C\u00E0i \u0110\u1EB7t", Color.Rgb(226, 232, 240), Color.Rgb(15, 23, 42)); btnBack.Click += (s, e) => { _settingsPage = 0; RenderScreen(); }; _pinnedTopBox.AddView(btnBack); }
+            var now = DateTime.Now;
+            var st = QuanGiaData.ResolveState(this, now, 80, false, _prefs.GetInt("test_slot", -1), _prefs.GetString("test_event", ""));
+            if (_settingsPage == 1 || _settingsPage == 2)
+            {
+                var prevCard = MakeWhiteCard();
+                var bgPrev = new GradientDrawable();
+                int bgCol = _prefs.GetInt("bg_color", Color.White);
+                bgPrev.SetColor(Color.Argb(_prefs.GetInt("bg_alpha", 145), Color.GetRedComponent(bgCol), Color.GetGreenComponent(bgCol), Color.GetBlueComponent(bgCol)));
+                bgPrev.SetCornerRadius(_prefs.GetFloat("bg_radius", 88f));
+                prevCard.Background = bgPrev;
+                var pRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+                var imgP = new ImageView(this) { LayoutParameters = new LinearLayout.LayoutParams(145, 145) };
+                if (st.Image != null) imgP.SetImageBitmap(st.Image);
+                pRow.AddView(imgP);
+                var pText = new LinearLayout(this) { Orientation = Orientation.Vertical, LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) };
+                var tvClock = new TextView(this) { Text = now.ToString("HH:mm:ss"), Gravity = GravityFlags.Center };
+                tvClock.SetTextSize(Android.Util.ComplexUnitType.Sp, 32f); tvClock.SetTextColor(Color.Rgb(17, 24, 39)); tvClock.SetTypeface(null, TypefaceStyle.Bold);
+                pText.AddView(tvClock);
+                var tvQ = new TextView(this) { Text = QuanGiaData.GetQuote(st.Category, now), Gravity = GravityFlags.Center };
+                tvQ.SetTextSize(Android.Util.ComplexUnitType.Sp, 12.5f); tvQ.SetTextColor(Color.Rgb(29, 78, 216)); tvQ.SetTypeface(null, TypefaceStyle.Bold);
+                pText.AddView(tvQ);
+                string[] thuVn = { "Ch\u1EE7 Nh\u1EADt", "Th\u1EE9 Hai", "Th\u1EE9 Ba", "Th\u1EE9 T\u01B0", "Th\u1EE9 N\u0103m", "Th\u1EE9 S\u00E1u", "Th\u1EE9 B\u1EA3y" };
+                var lu = LunarCalendarHelper.SolarToLunar(now);
+                AddCenteredText(pText, $"{thuVn[(int)now.DayOfWeek]}, {now:dd/MM/yyyy} \u2022 \u00C2m: {lu.Day}/{lu.Month}", 11f, Color.Rgb(51, 65, 85), true);
+                pRow.AddView(pText); prevCard.AddView(pRow); _pinnedTopBox.AddView(prevCard);
+            }
+            if (_settingsPage > 0)
+            {
+                var btnBack = MakeChipBtn("\u2190 Quay l\u1EA1i 5 m\u1EE5c Ti\u1EC7n \u00CDch & C\u00E0i \u0110\u1EB7t", Color.Rgb(226, 232, 240), Color.Rgb(15, 23, 42));
+                btnBack.Click += (s, e) => { _settingsPage = 0; _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", "").Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); };
+                _pinnedTopBox.AddView(btnBack);
+            }
             if (_settingsPage == 0)
             {
                 var menuCard = MakeWhiteCard();
-                AddMenuRow(menuCard, "1. \uD83C\uDFA8 Giao di\u1EC7n Widget & Ghim m\u00E0n h\u00ECnh", "Ch\u1EC9nh \u0111\u1ED9 trong su\u1ED1t, bo g\u00F3c, c\u1EE1 ch\u1EEF & ghim 4x2", () => { _settingsPage = 1; RenderScreen(); });
-                AddMenuRow(menuCard, "2. \uD83D\uDD0A Th\u00F4ng b\u00E1o & Gi\u1ECDng n\u00F3i Ti\u1EBFng Vi\u1EC7t", "Gi\u1ECDng \u0111\u1ECDc TTS, ngh\u1EC9 Ch\u1EE7 Nh\u1EADt & tai nghe", () => { _settingsPage = 2; RenderScreen(); });
-                AddMenuRow(menuCard, "3. \uD83D\uDCE6 Ti\u1EC7n \u00EDch m\u1EDF r\u1ED9ng & Sao l\u01B0u", "H\u1ED9p Th\u1EDdi Gian, S\u1ED5 l\u01B0u ni\u1EC7m & Backup JSON", () => { _settingsPage = 3; RenderScreen(); });
-                AddMenuRow(menuCard, "4. \u2139 Th\u00F4ng tin \u1EE9ng d\u1EE5ng & B\u1EA3n quy\u1EC1n", "Phi\u00EAn b\u1EA3n 1.0, ng\u00E0y c\u00E0i \u0111\u1EB7t & b\u1EA3n quy\u1EC1n TomK", () => { _settingsPage = 4; RenderScreen(); });
+                AddMenuRow(menuCard, "1. \U0001F441 Ki\u1EC3m tra & M\u00F4 ph\u1ECFng Widget", "Test nhanh 21 m\u1ED1c gi\u1EDD, 18 ng\u00E0y l\u1EC5 & ch\u1ECDn ng\u00E0y b\u1EA5t k\u1EF3", () => { _settingsPage = 1; RenderScreen(); });
+                AddMenuRow(menuCard, "2. \U0001F3A8 Giao di\u1EC7n Widget & Ghim m\u00E0n h\u00ECnh", "Ch\u1EC9nh \u0111\u1ED9 trong su\u1ED1t, bo g\u00F3c, c\u1EE1 ch\u1EEF & ghim 4x2", () => { _settingsPage = 2; RenderScreen(); });
+                AddMenuRow(menuCard, "3. \U0001F50A Th\u00F4ng b\u00E1o & Gi\u1ECDng n\u00F3i Ti\u1EBFng Vi\u1EC7t", "Gi\u1ECDng \u0111\u1ECDc TTS, ngh\u1EC9 Ch\u1EE7 Nh\u1EADt & tai nghe", () => { _settingsPage = 3; RenderScreen(); });
+                AddMenuRow(menuCard, "4. \U0001F4E6 Ti\u1EC7n \u00EDch m\u1EDF r\u1ED9ng & Sao l\u01B0u", "H\u1ED9p Th\u1EDdi Gian, S\u1ED5 l\u01B0u ni\u1EC7m & Backup JSON", () => { _settingsPage = 4; RenderScreen(); });
+                AddMenuRow(menuCard, "5. \u2139 Th\u00F4ng tin \u1EE9ng d\u1EE5ng & B\u1EA3n quy\u1EC1n", "Phi\u00EAn b\u1EA3n 1.0, ng\u00E0y c\u00E0i \u0111\u1EB7t & b\u1EA3n quy\u1EC1n TomK", () => { _settingsPage = 5; RenderScreen(); });
                 _contentBox.AddView(menuCard);
             }
             else if (_settingsPage == 1)
+            {
+                var card = MakeWhiteCard();
+                var topBtns = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+                var bReal = MakeChipBtn("\u21BA GI\u1EDC TH\u1EACT", Color.Rgb(254, 242, 242), Color.Rgb(220, 38, 38)); bReal.Click += (s, e) => { _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", "").Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); };
+                var bLe = MakeChipBtn("\U0001F38A TEST L\u1EC4", Color.Rgb(239, 246, 255), Color.Rgb(29, 78, 216)); bLe.Click += (s, e) => { string[] evs = { "SN_TOMK", "TET_AM", "NOEL", "TRUNG_THU", "HALLOWEEN", "QUOC_KHANH", "LE_30_4" }; _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", evs[new Random().Next(evs.Length)]).Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); };
+                var bDate = MakeChipBtn("\U0001F4C5 CH\u1ECCN NG\u00C0Y", Color.Rgb(236, 253, 245), Color.Rgb(5, 150, 105));
+                bDate.Click += (s, e) => { var d = DateTime.Now; new DatePickerDialog(this, (sender, args) => { var picked = new DateTime(args.Year, args.Month + 1, args.DayOfMonth, d.Hour, d.Minute, 0); var stP = QuanGiaData.ResolveState(this, picked, 80, false); _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", stP.Category.StartsWith("SLOT_") ? "" : stP.Category).Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); }, d.Year, d.Month - 1, d.Day).Show(); };
+                topBtns.AddView(bReal); topBtns.AddView(bLe); topBtns.AddView(bDate); card.AddView(topBtns);
+                for (int i = 0; i < QuanGiaData.Slots.Count; i++)
+                {
+                    int idx = i; var sl = QuanGiaData.Slots[i];
+                    var b = MakeChipBtn($"\u23F0 {sl.Hour:00}:{sl.Minute:00} \u2014 {sl.Title}", Color.Rgb(248, 250, 252), Color.Rgb(30, 41, 59));
+                    b.Click += (s, e) => { _prefs.Edit().PutString("test_event", "").PutInt("test_slot", idx).Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); };
+                    card.AddView(b);
+                }
+                _contentBox.AddView(card);
+            }
+            else if (_settingsPage == 2)
             {
                 var card = MakeWhiteCard();
                 var bRst = MakeChipBtn("\u21BA \u0110\u1EB7t l\u1EA1i giao di\u1EC7n m\u1EB7c \u0111\u1ECBnh", Color.Rgb(254, 242, 242), Color.Rgb(220, 38, 38)); bRst.Click += (s, e) => { _prefs.Edit().PutInt("bg_color", Color.White).PutInt("bg_alpha", 145).PutFloat("bg_radius", 88f).PutFloat("clock_size", 42f).Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); }; card.AddView(bRst);
@@ -233,7 +283,7 @@ namespace LichHay
                 AddToggle(card, "Hi\u1EC3n th\u1ECB gi\u00E2y (:ss) tr\u00EAn \u0111\u1ED3ng h\u1ED3", "show_seconds", true);
                 var bPin = MakeChipBtn("\uD83D\uDCCC Ghim Widget 4x2 ra m\u00E0n h\u00ECnh ch\u00EDnh", Color.Rgb(236, 253, 245), Color.Rgb(5, 150, 105)); bPin.Click += (s, e) => { if (Build.VERSION.SdkInt >= BuildVersionCodes.O) { var awm = AppWidgetManager.GetInstance(this); if (awm != null && awm.IsRequestPinAppWidgetSupported) awm.RequestPinAppWidget(new ComponentName(this, Java.Lang.Class.FromType(typeof(FridayWidgetProvider))), null, null); } }; card.AddView(bPin); _contentBox.AddView(card);
             }
-            else if (_settingsPage == 2)
+            else if (_settingsPage == 3)
             {
                 var card = MakeWhiteCard();
                 AddToggle(card, "B\u1EADt gi\u1ECDng \u0111\u1ECDc ti\u1EBFng Vi\u1EC7t (TTS)", "voice_enabled", true);
@@ -241,7 +291,7 @@ namespace LichHay
                 AddToggle(card, "Ch\u1EBF \u0111\u1ED9 ngh\u1EC9 ng\u01A1i Ch\u1EE7 Nh\u1EADt", "sunday_rest", true);
                 var bT = MakeChipBtn("Nghe th\u1EED gi\u1ECDng Qu\u1EA3n Gia Nh\u00ED", Color.Rgb(239, 246, 255), Color.Rgb(29, 78, 216)); bT.Click += (s, e) => QuanGiaVoiceService.SpeakNow(this, "Xin ch\u00E0o TomK, Qu\u1EA3n Gia Nh\u00ED \u0111ang \u0111\u1ED3ng h\u00E0nh c\u00F9ng b\u1EA1n!", true); card.AddView(bT); _contentBox.AddView(card);
             }
-            else if (_settingsPage == 3)
+            else if (_settingsPage == 4)
             {
                 var card = MakeWhiteCard();
                 var bN = MakeChipBtn($"\u0110\u1ED5i t\u00EAn x\u01B0ng h\u00F4 ({_prefs.GetString("user_name", "TomK")})", Color.Rgb(239, 246, 255), Color.Rgb(29, 78, 216)); bN.Click += (s, e) => PromptInput("\u0110\u1ED5i T\u00EAn", "Nh\u1EADp t\u00EAn", val => { _prefs.Edit().PutString("user_name", val).Apply(); RenderScreen(); });
@@ -249,7 +299,7 @@ namespace LichHay
                 var bS = MakeChipBtn("S\u1ED5 L\u01B0u Ni\u1EC7m", Color.Rgb(255, 247, 237), Color.Rgb(234, 88, 12)); bS.Click += (s, e) => ShowAlert("S\u1ED5 L\u01B0u Ni\u1EC7m", _prefs.GetString("time_capsules", "(Tr\u1ED1ng)") + "\n\n" + _prefs.GetString("last_fortune", ""));
                 card.AddView(bN); card.AddView(bC); card.AddView(bS); _contentBox.AddView(card);
             }
-            else if (_settingsPage == 4)
+            else if (_settingsPage == 5)
             {
                 var card = MakeWhiteCard();
                 var logo = new ImageView(this) { LayoutParameters = new LinearLayout.LayoutParams(150, 150) { Gravity = GravityFlags.CenterHorizontal } }; logo.SetImageResource(Resource.Drawable.app_logo); card.AddView(logo);

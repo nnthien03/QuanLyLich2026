@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="2dp">
+
+    <ImageView android:id="@+id/img_widget_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" />
+    <ImageView android:id="@+id/img_particle_layer" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" />
+
+    <LinearLayout android:id="@+id/face_one" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingLeft="20dp" android:paddingRight="20dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+        <ImageView android:id="@+id/img_chibi_main" android:layout_width="116dp" android:layout_height="116dp" android:scaleType="fitCenter" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical" android:paddingStart="6dp">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="bottom" android:orientation="horizontal">
+                <TextClock android:id="@+id/txt_clock_main" android:layout_width="wrap_content" android:layout_height="wrap_content" android:format12Hour="HH:mm" android:format24Hour="HH:mm" android:textColor="#111827" android:textSize="42sp" android:textStyle="bold" />
+                <TextClock android:id="@+id/txt_clock_sec" android:layout_width="wrap_content" android:layout_height="wrap_content" android:format12Hour=":ss" android:format24Hour=":ss" android:textColor="#DC2626" android:textSize="22sp" android:textStyle="bold" />
+            </LinearLayout>
+            <TextView android:id="@+id/txt_charging_status" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="90W" android:textColor="#D97706" android:textSize="11sp" android:textStyle="bold" android:visibility="gone" />
+            <TextView android:id="@+id/txt_quote_daily" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:gravity="center" android:lineSpacingExtra="2dp" android:maxLines="2" android:text="Qu?n Gia Nh? ?ang ??ng h?nh c?ng TomK!" android:textColor="#1D4ED8" android:textSize="13sp" android:textStyle="bold" />
+            <TextView android:id="@+id/txt_date_lunar" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:gravity="center" android:maxLines="1" android:text="Th? T?, 23/12 (?m: 15/11)" android:textColor="#1E3A8A" android:textSize="13sp" android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout android:id="@+id/face_two" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingLeft="24dp" android:paddingRight="24dp" android:paddingTop="12dp" android:paddingBottom="14dp" android:visibility="gone">
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.35" android:gravity="center_vertical" android:orientation="vertical">
+            <ImageView android:id="@+id/img_sun_arc" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitCenter" />
+            <TextView android:id="@+id/txt_weather_alert" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:ellipsize="end" android:lineSpacingExtra="2dp" android:maxLines="2" android:shadowColor="#99000000" android:shadowDx="1" android:shadowDy="1" android:shadowRadius="3" android:text="Phu Thanh, TP.HCM" android:textColor="#FFFFFF" android:textSize="12.5sp" android:textStyle="bold" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.85" android:gravity="center" android:orientation="vertical" android:paddingStart="6dp">
+            <ImageView android:id="@+id/img_chibi_weather" android:layout_width="124dp" android:layout_height="124dp" android:scaleType="fitCenter" />
+            <TextView android:id="@+id/txt_temp_main" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:shadowColor="#99000000" android:shadowDx="1" android:shadowDy="1" android:shadowRadius="3" android:text="28?C (24?/32?)" android:textColor="#FDE047" android:textSize="15sp" android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+    <TextView android:id="@+id/btn_flip_zone" android:layout_width="28dp" android:layout_height="28dp" android:layout_gravity="top|end" android:text="" />
+</FrameLayout>

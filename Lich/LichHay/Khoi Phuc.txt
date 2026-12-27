@@ -1,9 +1,0 @@
-@'
-import re
-data = open("Backup_QuanGiaNhi_2026.txt", "r", encoding="utf-8").read()
-parts = re.split(r'\n===== FILE: ([^\n]+) =====\n', data)
-for i in range(1, len(parts), 2):
-    with open(parts[i], "w", encoding="utf-8") as f:
-        f.write(parts[i+1])
-print("Da khoi phuc toan bo code tu Backup_QuanGiaNhi_2026.txt!")
-'@ | python -

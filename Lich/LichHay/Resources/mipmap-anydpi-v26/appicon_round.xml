@@ -1,4 +1,0 @@
-﻿<adaptive-icon xmlns:android="http://https://android.com">
-  <background android:drawable="@mipmap/appicon_background" />
-  <foreground android:drawable="@mipmap/appicon_foreground" />
-</adaptive-icon>

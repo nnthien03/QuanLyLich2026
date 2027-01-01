@@ -12,7 +12,7 @@
       <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
       <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
   </PropertyGroup>
-  <Target Name="AutoIncrementReleaseVersion" BeforeTargets="BeforeBuild" Condition="'$(Configuration)' == 'Release'">
+  <Target Name="AutoIncrementReleaseVersion" BeforeTargets="BeforeBuild" Condition="'$(Configuration)' == 'Release' And '$(AutoPushInWorkflow)' != 'true'">
     <PropertyGroup>
       <ProjContent>$([System.IO.File]::ReadAllText('$(MSBuildProjectFullPath)'))</ProjContent>
       <CurVer>$([System.Text.RegularExpressions.Regex]::Match($(ProjContent), '&lt;ApplicationVersion&gt;(\d+)&lt;/ApplicationVersion&gt;').Groups[1].Value)</CurVer>
@@ -29,12 +29,12 @@
     </PropertyGroup>
     <WriteLinesToFile File="$(MSBuildProjectFullPath)" Lines="$(UpdatedProj)" Overwrite="true" Encoding="UTF-8" />
   </Target>
-  <Target Name="CopyReleaseApk" AfterTargets="SignAndroidPackage" Condition="'$(Configuration)' == 'Release'">
+  <Target Name="CopyReleaseApk" AfterTargets="SignAndroidPackage" Condition="'$(Configuration)' == 'Release' And '$(AutoPushInWorkflow)' != 'true'">
     <ItemGroup><SignedApk Include="$(OutputPath)*-Signed.apk" /></ItemGroup>
     <Copy SourceFiles="@(SignedApk)" DestinationFiles="$(MSBuildProjectDirectory)\QuanLyLich_2026.apk" OverwriteReadOnlyFiles="true" />
   </Target>
   <ItemGroup><PackageReference Include="Xamarin.AndroidX.Core" Version="1.13.1.5" /></ItemGroup>
-  <Target Name="AutoPushGitHubRelease" AfterTargets="CopyReleaseApk" Condition="'$(Configuration)' == 'Release'">
+  <Target Name="AutoPushGitHubRelease" AfterTargets="CopyReleaseApk" Condition="'$(Configuration)' == 'Release' And '$(AutoPushInWorkflow)' != 'true'">
     <PropertyGroup>
       <UpdatedProjNow>$([System.IO.File]::ReadAllText('$(MSBuildProjectFullPath)'))</UpdatedProjNow>
       <RelBuild>$([System.Text.RegularExpressions.Regex]::Match($(UpdatedProjNow), '&lt;ApplicationVersion&gt;(\d+)&lt;/ApplicationVersion&gt;').Groups[1].Value)</RelBuild>

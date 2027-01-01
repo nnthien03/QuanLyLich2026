@@ -19,15 +19,23 @@ jobs:
           dotnet-quality: 'preview'
       - name: Install Android Workload
         run: dotnet workload install android
-      - name: Build Signed APK
+      - name: Sync Version & Build Signed APK
         working-directory: Quan_Ly_Lich
-        run: dotnet build -c Release -t:SignAndroidPackage -p:AutoPushInWorkflow=true
+        run: |
+          VER=$((34 + ${{ github.run_number }}))
+          MAJ=$((VER / 10 + 1))
+          MIN=$((VER % 10))
+          DISP="${MAJ}.${MIN}"
+          sed -i "s|<ApplicationVersion>[0-9]*</ApplicationVersion>|<ApplicationVersion>${VER}</ApplicationVersion>|g" QuanLyLich.csproj
+          sed -i "s|<ApplicationDisplayVersion>[0-9.]*</ApplicationDisplayVersion>|<ApplicationDisplayVersion>${DISP}</ApplicationDisplayVersion>|g" QuanLyLich.csproj
+          dotnet build -c Release -t:SignAndroidPackage -p:AutoPushInWorkflow=true
+          APK=$(find bin/Release -name "*-Signed.apk" | head -n 1)
+          cp "$APK" ../QuanLyLich_2026.apk
+          echo "VER=$VER" >> $GITHUB_ENV
+          echo "DISP=$DISP" >> $GITHUB_ENV
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          VER=$(grep -oP '(?<=<ApplicationVersion>)\d+' Quan_Ly_Lich/QuanLyLich.csproj)
-          DISP=$(grep -oP '(?<=<ApplicationDisplayVersion>)[\d\.]+' Quan_Ly_Lich/QuanLyLich.csproj)
-          APK=$(find Quan_Ly_Lich/bin/Release -name "*-Signed.apk" | head -n 1)
-          cp "$APK" QuanLyLich_2026.apk
+          gh release delete "v${DISP}-b${VER}" -y || true
           gh release create "v${DISP}-b${VER}" QuanLyLich_2026.apk --title "Quản Lý Lịch 2026 v${DISP} (Build ${VER})" --notes "Bản cập nhật tự động v${DISP} - Build ${VER}"

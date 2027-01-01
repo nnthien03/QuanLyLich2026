@@ -28,7 +28,7 @@ jobs:
           DISP="${MAJ}.${MIN}"
           sed -i "s|<ApplicationVersion>[0-9]*</ApplicationVersion>|<ApplicationVersion>${VER}</ApplicationVersion>|g" QuanLyLich.csproj
           sed -i "s|<ApplicationDisplayVersion>[0-9.]*</ApplicationDisplayVersion>|<ApplicationDisplayVersion>${DISP}</ApplicationDisplayVersion>|g" QuanLyLich.csproj
-          dotnet build -c Release -r android-arm64 -t:SignAndroidPackage -p:AndroidKeyStore=true -p:AndroidSigningKeyStore=tomk.keystore -p:AndroidSigningKeyAlias=tomk -p:AndroidSigningKeyPass=tomk2026 -p:AndroidSigningStorePass=tomk2026
+          dotnet build -c Release -r android-arm64 -t:SignAndroidPackage -p:AndroidKeyStore=true -p:AndroidSigningKeyStore=$(pwd)/tomk.keystore -p:AndroidSigningKeyAlias=tomk -p:AndroidSigningKeyPass=tomk2026 -p:AndroidSigningStorePass=tomk2026
           APK=$(find bin/Release -name "*-Signed.apk" | head -n 1)
           cp "$APK" ../QuanLyLich_2026.apk
           echo "VER=$VER" >> $GITHUB_ENV

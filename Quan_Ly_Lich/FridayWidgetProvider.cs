@@ -54,7 +54,7 @@ namespace QuanLyLich
 
         public override void OnUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds)
         {
-            EnsureProximitySensor(context);
+            EnsureProximitySensor(context); QuanGiaApp.RegisterPowerReceiver(context);
             RefreshAll(context, false);
             ScheduleExactNextMinute(context);
             PowerWatchJobService.Schedule(context);
@@ -63,7 +63,7 @@ namespace QuanLyLich
         public override void OnReceive(Context context, Intent intent)
         {
             base.OnReceive(context, intent);
-            EnsureProximitySensor(context);
+            EnsureProximitySensor(context); QuanGiaApp.RegisterPowerReceiver(context);
             string act = intent?.Action ?? "";
             var prefs = context.GetSharedPreferences("QuanGiaPrefs", FileCreationMode.Private);
 

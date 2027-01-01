@@ -62,3 +62,7 @@
         <LinearLayout android:layout_width="1dp" android:layout_height="match_parent" android:layout_weight="1.2" android:gravity="center" android:orientation="vertical" android:paddingStart="4dp">
             <ImageView android:id="@+id/img_sun_arc_s3" android:layout_width="match_parent" android:layout_height="56dp" android:scaleType="fitCenter" />
 
+            <TextView android:id="@+id/txt_weather_alert_s3" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:ellipsize="end" android:gravity="center" android:maxLines="2" android:text="📍 Phú Thạnh • 28°C (Mát)" android:textColor="#1E293B" android:textSize="11sp" android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

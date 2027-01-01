@@ -252,54 +252,42 @@ namespace QuanLyLich
                         views.SetTextColor(Resource.Id.txt_date_lunar, new Color(colDate));
                         views.SetTextViewTextSize(Resource.Id.txt_date_lunar, (int)Android.Util.ComplexUnitType.Sp, Math.Max(11f, subSize - 1f));
 
-                        int f2Style = prefs.GetInt("face2_style", 1);
-                        views.SetViewVisibility(Resource.Id.face_two, ViewStates.Gone);
-                        views.SetViewVisibility(Resource.Id.face_two_s2, ViewStates.Gone);
-                        views.SetViewVisibility(Resource.Id.face_two_s3, ViewStates.Gone);
                         if (showFaceTwo)
                         {
                             views.SetViewVisibility(Resource.Id.face_one, ViewStates.Gone);
-                            using var arcBmp = WeatherAndSunHelper.DrawSunArc(wInfo, now);
-                            using var thBmp = WeatherAndSunHelper.DrawThermometerBadge(wInfo.Temp);
+                            views.SetViewVisibility(Resource.Id.face_two, ViewStates.Visible);
+                            var arcBmp = WeatherAndSunHelper.DrawSunArc(wInfo, now);
+                            views.SetImageViewBitmap(Resource.Id.img_sun_arc, arcBmp);
+
+                            var pillBmp = Bitmap.CreateBitmap(320, 76, Bitmap.Config.Argb8888);
+                            using (var pc = new Canvas(pillBmp))
+                            {
+                                bool isHot = wInfo.Temp >= 34;
+                                bool isCold = wInfo.Temp <= 21;
+                                Color fillC = isHot ? Color.Argb(245, 254, 226, 226) : isCold ? Color.Argb(245, 224, 242, 254) : Color.Argb(242, 255, 255, 255);
+                                Color strokeC = isHot ? Color.Argb(220, 239, 68, 68) : isCold ? Color.Argb(220, 14, 165, 233) : Color.Argb(190, 203, 213, 225);
+                                using var pp = new Paint(PaintFlags.AntiAlias) { Color = fillC };
+                                pc.DrawRoundRect(new RectF(2, 2, 318, 74), 22f, 22f, pp);
+                                using var sp = new Paint(PaintFlags.AntiAlias) { Color = strokeC, StrokeWidth = 2.5f };
+                                sp.SetStyle(Paint.Style.Stroke);
+                                pc.DrawRoundRect(new RectF(2, 2, 318, 74), 22f, 22f, sp);
+                            }
+                            views.SetImageViewBitmap(Resource.Id.img_pill_bg, pillBmp);
+                            views.SetTextViewText(Resource.Id.txt_weather_alert, wInfo.AlertText);
+                            views.SetTextColor(Resource.Id.txt_weather_alert, wInfo.Temp >= 34 ? Color.Rgb(185, 28, 28) : wInfo.Temp <= 21 ? Color.Rgb(3, 105, 161) : Color.Rgb(30, 41, 59));
+
+                            string miniIc = wInfo.Code >= 51 ? "\U0001F327\uFE0F" : wInfo.Temp >= 34 ? "\U0001F525" : wInfo.Temp <= 21 ? "\u2744\uFE0F" : wInfo.Code >= 2 ? "\u26C5" : "\u2600\uFE0F";
+                            views.SetTextViewText(Resource.Id.txt_weather_mini_icon, miniIc);
+                            views.SetTextViewText(Resource.Id.txt_temp_main, $"{wInfo.Temp:0}\u00B0C");
+                            views.SetTextColor(Resource.Id.txt_temp_main, wInfo.Temp <= 21 ? Color.Rgb(2, 132, 199) : wInfo.Temp >= 34 ? Color.Rgb(220, 38, 38) : Color.Rgb(15, 23, 42));
+                            views.SetTextViewText(Resource.Id.txt_temp_range, $"{wInfo.TempMin:0}\u00B0 \u2013 {wInfo.TempMax:0}\u00B0");
                             var wBmp = ChibiBitmapHelper.GetChibi(ctx, wInfo.WeatherDrawable);
-                            var tCol = wInfo.Temp <= 22 ? Color.Rgb(2, 132, 199) : wInfo.Temp >= 33 ? Color.Rgb(220, 38, 38) : Color.Rgb(15, 23, 42);
-                            string tStr = $"{wInfo.Temp:0}\u00B0C";
-                            if (f2Style == 2)
-                            {
-                                views.SetViewVisibility(Resource.Id.face_two_s2, ViewStates.Visible);
-                                views.SetImageViewBitmap(Resource.Id.img_sun_arc_s2, arcBmp);
-                                views.SetTextViewText(Resource.Id.txt_weather_alert_s2, wInfo.AlertText);
-                                views.SetTextViewText(Resource.Id.txt_temp_main_s2, tStr);
-                                views.SetTextColor(Resource.Id.txt_temp_main_s2, tCol);
-                                views.SetImageViewBitmap(Resource.Id.img_thermo_icon_s2, thBmp);
-                                if (wBmp != null) views.SetImageViewBitmap(Resource.Id.img_chibi_weather_s2, wBmp);
-                            }
-                            else if (f2Style == 3)
-                            {
-                                views.SetViewVisibility(Resource.Id.face_two_s3, ViewStates.Visible);
-                                views.SetImageViewBitmap(Resource.Id.img_sun_arc_s3, arcBmp);
-                                views.SetTextViewText(Resource.Id.txt_weather_alert_s3, wInfo.AlertText);
-                                views.SetTextViewText(Resource.Id.txt_temp_main_s3, tStr);
-                                views.SetTextColor(Resource.Id.txt_temp_main_s3, tCol);
-                                views.SetImageViewBitmap(Resource.Id.img_thermo_icon_s3, thBmp);
-                                if (wBmp != null) views.SetImageViewBitmap(Resource.Id.img_chibi_weather_s3, wBmp);
-                            }
-                            else
-                            {
-                                views.SetViewVisibility(Resource.Id.face_two, ViewStates.Visible);
-                                views.SetImageViewBitmap(Resource.Id.img_sun_arc, arcBmp);
-                                using var pillBmp = WeatherAndSunHelper.DrawPillBox(320, 68);
-                                views.SetImageViewBitmap(Resource.Id.img_pill_bg, pillBmp);
-                                views.SetTextViewText(Resource.Id.txt_weather_alert, wInfo.AlertText);
-                                views.SetTextViewText(Resource.Id.txt_temp_main, tStr);
-                                views.SetTextColor(Resource.Id.txt_temp_main, tCol);
-                                views.SetImageViewBitmap(Resource.Id.img_thermo_icon, thBmp);
-                                if (wBmp != null) views.SetImageViewBitmap(Resource.Id.img_chibi_weather, wBmp);
-                            }
+                            if (wBmp != null) views.SetImageViewBitmap(Resource.Id.img_chibi_weather, wBmp);
                         }
                         else
                         {
                             views.SetViewVisibility(Resource.Id.face_one, ViewStates.Visible);
+                            views.SetViewVisibility(Resource.Id.face_two, ViewStates.Gone);
                         }
 
                         PendingIntent MakeActPi(string actName, int req)
@@ -319,9 +307,7 @@ namespace QuanLyLich
                         var flipPi = MakeActPi("FLIP", id * 10 + 4);
                         views.SetOnClickPendingIntent(Resource.Id.img_chibi_main, flipPi);
                         views.SetOnClickPendingIntent(Resource.Id.face_two, flipPi);
-                        views.SetOnClickPendingIntent(Resource.Id.face_two_s2, flipPi);
-                        views.SetOnClickPendingIntent(Resource.Id.face_two_s3, flipPi);
-                        views.SetOnClickPendingIntent(Resource.Id.img_chibi_weather, flipPi);
+                                                                        views.SetOnClickPendingIntent(Resource.Id.img_chibi_weather, flipPi);
                         views.SetOnClickPendingIntent(Resource.Id.img_sun_arc, flipPi);
                         views.SetOnClickPendingIntent(Resource.Id.txt_weather_alert, flipPi);
 

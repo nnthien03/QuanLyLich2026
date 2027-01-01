@@ -34,4 +34,12 @@
     <Copy SourceFiles="@(SignedApk)" DestinationFiles="$(MSBuildProjectDirectory)\QuanLyLich_2026.apk" OverwriteReadOnlyFiles="true" />
   </Target>
   <ItemGroup><PackageReference Include="Xamarin.AndroidX.Core" Version="1.13.1.5" /></ItemGroup>
+  <Target Name="AutoPushGitHubRelease" AfterTargets="CopyReleaseApk" Condition="'$(Configuration)' == 'Release'">
+    <PropertyGroup>
+      <UpdatedProjNow>$([System.IO.File]::ReadAllText('$(MSBuildProjectFullPath)'))</UpdatedProjNow>
+      <RelBuild>$([System.Text.RegularExpressions.Regex]::Match($(UpdatedProjNow), '&lt;ApplicationVersion&gt;(\d+)&lt;/ApplicationVersion&gt;').Groups[1].Value)</RelBuild>
+      <RelDisp>$([System.Text.RegularExpressions.Regex]::Match($(UpdatedProjNow), '&lt;ApplicationDisplayVersion&gt;([\d\.]+)&lt;/ApplicationDisplayVersion&gt;').Groups[1].Value)</RelDisp>
+    </PropertyGroup>
+    <Exec Command="gh release create v$(RelDisp)-b$(RelBuild) &quot;$(MSBuildProjectDirectory)\QuanLyLich_2026.apk&quot; --title &quot;Quản Lý Lịch 2026 v$(RelDisp) (Build $(RelBuild))&quot; --notes &quot;Bản cập nhật tự động v$(RelDisp) - Build $(RelBuild)&quot;" IgnoreExitCode="true" />
+  </Target>
 </Project>

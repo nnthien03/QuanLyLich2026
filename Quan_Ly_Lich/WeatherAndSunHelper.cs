@@ -111,7 +111,7 @@ namespace QuanLyLich
 
                 prefs.Edit().PutString("cached_weather_json", tWeather.Result).PutInt("cached_aqi", aqiVal).Apply();
                 var res = ParseMeteo(tWeather.Result, aqiVal);
-                res.AlertText = $"\U0001F4CD {placeName}\n{res.AlertText}";
+                res.AlertText = $"\U0001F4CD {placeName} \u2022 {res.AlertText}";
                 return res;
             }
             catch
@@ -121,10 +121,10 @@ namespace QuanLyLich
                 if (!string.IsNullOrEmpty(cached))
                 {
                     var res = ParseMeteo(cached, cAqi);
-                    res.AlertText = $"\U0001F4CD {placeName}\n{res.AlertText}";
+                    res.AlertText = $"\U0001F4CD {placeName} \u2022 {res.AlertText}";
                     return res;
                 }
-                return new WeatherInfo { AlertText = $"\U0001F4CD {placeName}\n28\u00B0C (M\u00E1t)" };
+                return new WeatherInfo { AlertText = $"\U0001F4CD {placeName} \u2022 28\u00B0C (M\u00E1t)" };
             }
         }
 
@@ -166,10 +166,9 @@ namespace QuanLyLich
             sr = sr.Length >= 16 ? sr.Substring(11, 5) : "06:00";
             ss = ss.Length >= 16 ? ss.Substring(11, 5) : "17:45";
 
-            string aqiStatus = aqi <= 50 ? "T\u1ED1t" : aqi <= 100 ? "TB" : "K\u00E9m";
-            string desc = code >= 95 ? "Gi\u00F4ng s\u00E9t!" : code >= 51 ? "C\u00F3 m\u01B0a nh\u1EB9" : t >= 34 ? "N\u1EAFng g\u1EAFt" : t <= 21 ? "Se l\u1EA1nh" : $"AQI {aqi} ({aqiStatus})";
+            string st = code >= 95 ? "Gi\u00F4ng s\u00E9t" : code >= 51 ? "C\u00F3 m\u01B0a" : t >= 33 ? "N\u1EAFng g\u1EAFt" : t <= 22 ? "Se l\u1EA1nh" : "M\u00E1t";
             string drw = code >= 51 ? "tt_mua" : t >= 34 ? "tt_nang" : t <= 21 ? "tt_lanh" : code >= 2 ? "tt_am_u" : "tt_troi_dep";
-            return new WeatherInfo { Temp = t, TempMin = tMin, TempMax = tMax, Code = code, Humidity = hum, AqiUs = aqi, Sunrise = sr, Sunset = ss, AlertText = $"{desc} \u2022 \u0110\u1ED9 \u1EA9m {hum}%", WeatherDrawable = drw };
+            return new WeatherInfo { Temp = t, TempMin = tMin, TempMax = tMax, Code = code, Humidity = hum, AqiUs = aqi, Sunrise = sr, Sunset = ss, AlertText = $"{t:0}\u00B0C ({st})", WeatherDrawable = drw };
         }
 
         public static Bitmap DrawFaceTwoBackground(int w, int h, float radius, int alpha)

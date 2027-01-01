@@ -145,6 +145,21 @@ namespace QuanLyLich
                     var bm = (BatteryManager)ctx.GetSystemService(Context.BatteryService);
                     int pct = bm?.GetIntProperty((int)BatteryProperty.Capacity) ?? 80;
                     bool charging = bm?.IsCharging ?? false;
+                    try
+                    {
+                        using var bIntent = ctx.ApplicationContext.RegisterReceiver(null, new IntentFilter(Intent.ActionBatteryChanged));
+                        if (bIntent != null)
+                        {
+                            int lv = bIntent.GetIntExtra(BatteryManager.ExtraLevel, -1);
+                            int sc = bIntent.GetIntExtra(BatteryManager.ExtraScale, 100);
+                            if (lv >= 0 && sc > 0) pct = (lv * 100) / sc;
+                            int plugged = bIntent.GetIntExtra(BatteryManager.ExtraPlugged, 0);
+                            int status = bIntent.GetIntExtra(BatteryManager.ExtraStatus, -1);
+                            charging = plugged != 0 || status == (int)BatteryStatus.Charging || status == (int)BatteryStatus.Full;
+                            if (charging && status == (int)BatteryStatus.Full && pct < 100) pct = 100;
+                        }
+                    }
+                    catch { }
 
                     var st = QuanGiaData.ResolveState(ctx, now, pct, charging, prefs.GetInt("test_slot", -1), prefs.GetString("test_event", ""));
                     var lunar = LunarCalendarHelper.SolarToLunar(now);
@@ -158,7 +173,7 @@ namespace QuanLyLich
                     WeatherInfo wInfo = null;
                     if (showFaceTwo || forceWeather)
                     {
-                        wInfo = await WeatherAndSunHelper.FetchWeatherAsync(ctx);
+                        wInfo = await WeatherAndSunHelper.FetchWeatherAsync(ctx) ?? new WeatherInfo { Temp = 28, TempMin = 24, TempMax = 32, Humidity = 70, Sunrise = "06:00", Sunset = "17:45", AlertText = "Th\u1eddi ti\u1ebft \u1ed5n \u0111\u1ecbnh", WeatherDrawable = "tt_troi_dep" };
                     }
 
                     foreach (int id in ids)
@@ -217,7 +232,7 @@ namespace QuanLyLich
                         views.SetTextColor(Resource.Id.txt_date_lunar, new Color(colDate));
                         views.SetTextViewTextSize(Resource.Id.txt_date_lunar, (int)Android.Util.ComplexUnitType.Sp, Math.Max(11f, subSize - 1f));
 
-                        if (showFaceTwo && wInfo != null)
+                        if (showFaceTwo)
                         {
                             views.SetViewVisibility(Resource.Id.face_one, ViewStates.Gone);
                             views.SetViewVisibility(Resource.Id.face_two, ViewStates.Visible);

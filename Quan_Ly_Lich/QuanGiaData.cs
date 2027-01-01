@@ -125,7 +125,7 @@ namespace QuanLyLich
 
             if (forcedSlotIdx < 0 && string.IsNullOrEmpty(forcedEvent))
             {
-                if (batteryPct >= 100) return (ChibiBitmapHelper.GetChibi(ctx, "pin_day_100"), "FULL_BAT", "Pin \u0111\u1EA7y", particle); if (isCharging) return (ChibiBitmapHelper.GetChibi(ctx, "pin_dang_sac"), "CHARGING", "\u0110ang s\u1EA1c", particle); if (batteryPct <= 20) return (ChibiBitmapHelper.GetChibi(ctx, "pin_yeu"), "LOW_BAT", "Pin y\u1EBFu", "");
+                if (isCharging && batteryPct >= 100) return (ChibiBitmapHelper.GetChibi(ctx, "pin_day_100"), "FULL_BAT", "Pin \u0111\u1EA7y", particle); if (isCharging) return (ChibiBitmapHelper.GetChibi(ctx, "pin_dang_sac"), "CHARGING", "\u0110ang s\u1EA1c", particle); if (batteryPct <= 20) return (ChibiBitmapHelper.GetChibi(ctx, "pin_yeu"), "LOW_BAT", "Pin y\u1EBFu", "");
             }
             if (!string.IsNullOrEmpty(evCode) && isTopHour) return (GetEventChibi(ctx, evCode), evCode, evCode, particle);
             if ((lunar.Day == 1 || lunar.Day == 15) && isTopHour && forcedSlotIdx < 0) return (ChibiBitmapHelper.GetChibi(ctx, "ngay_ram"), "NGAY_RAM", "Ng\u00E0y R\u1EB1m", particle);

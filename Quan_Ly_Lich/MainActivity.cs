@@ -98,9 +98,9 @@ namespace QuanLyLich
                 using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
                 http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Mozilla/5.0");
                 string ghBase = "https://github" + ".com/nnthien03/QuanLyLich2026/releases";
-                using var resp = await http.GetAsync(ghBase + "/latest");
-                string finalUrl = (resp.RequestMessage?.RequestUri?.ToString() ?? "").TrimEnd('/');
-                string rawTag = finalUrl.Contains("/tag/") ? finalUrl.Substring(finalUrl.LastIndexOf("/tag/") + 5) : "";
+                string html = await http.GetStringAsync(ghBase);
+                var m = System.Text.RegularExpressions.Regex.Match(html, @"/nnthien03/QuanLyLich2026/releases/download/([^/""]+)/QuanLyLich_2026\.apk");
+                string rawTag = m.Success ? m.Groups[1].Value : "";
                 if (string.IsNullOrWhiteSpace(rawTag))
                 {
                     if (!silent) ShowPrettyUpdateDialog("Kh\u00F4ng t\u00ECm th\u1EA5y b\u1EA3n ph\u00E1t h\u00E0nh", "\u26A0\uFE0F CH\u01AFA C\u00D3 RELEASE", "Ch\u01B0a t\u00ECm th\u1EA5y b\u1EA3n c\u1EADp nh\u1EADt n\u00E0o tr\u00EAn GitHub Releases.", false, null);

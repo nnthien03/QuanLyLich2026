@@ -200,24 +200,24 @@ namespace QuanLyLich
                     {
                         var views = new RemoteViews(ctx.PackageName, Resource.Layout.widget_countdown);
                         int bgColor = prefs.GetInt("bg_color", Color.White);
-                        var bgBmp = Bitmap.CreateBitmap(680, 320, Bitmap.Config.Argb8888);
+                        var bgBmp = Bitmap.CreateBitmap(170, 80, Bitmap.Config.Argb8888);
                         using (var c = new Canvas(bgBmp))
                         {
                             if (bgColor == -999999)
                             {
                                 using var p = new Paint(PaintFlags.AntiAlias);
                                 p.SetShader(new LinearGradient(0, 0, 680, 0, Color.Argb(alpha, 224, 242, 254), Color.Argb(alpha, 254, 245, 228), Shader.TileMode.Clamp));
-                                c.DrawRoundRect(new RectF(2, 2, 678, 318), radius, radius, p);
+                                c.DrawRoundRect(new RectF(1, 1, 169, 79), radius * 0.25f, radius * 0.25f, p);
                             }
                             else
                             {
                                 Color bc = new Color(bgColor);
                                 using var p = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(alpha, bc.R, bc.G, bc.B) };
-                                c.DrawRoundRect(new RectF(2, 2, 678, 318), radius, radius, p);
+                                c.DrawRoundRect(new RectF(1, 1, 169, 79), radius * 0.25f, radius * 0.25f, p);
                             }
                             using var bdr = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(180, 255, 255, 255), StrokeWidth = 3f };
                             bdr.SetStyle(Paint.Style.Stroke);
-                            c.DrawRoundRect(new RectF(2, 2, 678, 318), radius, radius, bdr);
+                            c.DrawRoundRect(new RectF(1, 1, 169, 79), radius * 0.25f, radius * 0.25f, bdr);
                         }
                         views.SetImageViewBitmap(Resource.Id.img_widget_bg, bgBmp);
 
@@ -232,7 +232,7 @@ namespace QuanLyLich
                         views.SetTextViewTextSize(Resource.Id.txt_clock_sec, (int)Android.Util.ComplexUnitType.Sp, clockSize * 0.52f);
                         views.SetTextColor(Resource.Id.txt_clock_main, new Color(colClock));
                         views.SetTextColor(Resource.Id.txt_clock_sec, new Color(colSec));
-                        views.SetViewVisibility(Resource.Id.txt_clock_sec, showSec ? ViewStates.Visible : ViewStates.Gone);
+                        views.SetCharSequence(Resource.Id.txt_clock_main, "setFormat12Hour", showSec ? "HH:mm:ss" : "HH:mm"); views.SetCharSequence(Resource.Id.txt_clock_main, "setFormat24Hour", showSec ? "HH:mm:ss" : "HH:mm");
 
                         if (charging)
                         {

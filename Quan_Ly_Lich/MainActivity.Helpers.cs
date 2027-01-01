@@ -146,16 +146,20 @@ namespace QuanLyLich
             return iv;
         }
 
+        private static bool _updateDialogOpen = false;
         protected void ShowPrettyUpdateDialog(string title, string badge, string msg, bool isNew, System.Action onUpdate)
         {
-            var d = new Android.App.Dialog(this);
-            d.RequestWindowFeature((int)WindowFeatures.NoTitle);
-            d.Window?.SetBackgroundDrawable(new Android.Graphics.Drawables.ColorDrawable(Color.Transparent));
+            if (_updateDialogOpen || IsFinishing || IsDestroyed) return;
+            _updateDialogOpen = true;
+            var d = new Android.App.AlertDialog.Builder(this).Create();
+            d.DismissEvent += (s, e) => _updateDialogOpen = false;
+            d.SetCancelable(true);
+
             var card = new LinearLayout(this) { Orientation = Orientation.Vertical };
             card.SetPadding(48, 44, 48, 40);
             var bg = new GradientDrawable();
             bg.SetColor(Color.White);
-            bg.SetCornerRadius(42f);
+            bg.SetCornerRadius(36f);
             bg.SetStroke(4, isNew ? Color.Rgb(245, 158, 11) : Color.Rgb(16, 185, 129));
             card.Background = bg;
 
@@ -179,29 +183,42 @@ namespace QuanLyLich
             tvMsg.SetPadding(8, 16, 8, 32);
             card.AddView(tvMsg);
 
+            TextView MakeDlgBtn(string t, Color bgC, Color fgC)
+            {
+                var b = new TextView(this) { Text = t, Gravity = GravityFlags.Center, Clickable = true };
+                b.SetTextSize(Android.Util.ComplexUnitType.Sp, 14f);
+                b.SetTypeface(null, TypefaceStyle.Bold);
+                b.SetTextColor(fgC);
+                b.SetPadding(16, 26, 16, 26);
+                var g = new GradientDrawable(); g.SetColor(bgC); g.SetCornerRadius(24f);
+                b.Background = g;
+                return b;
+            }
+
             var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
             if (isNew && onUpdate != null)
             {
-                var btnLater = MakeChipBtn("\u0110\u1EC3 sau", Color.Rgb(241, 245, 249), Color.Rgb(71, 85, 105));
+                var btnLater = MakeDlgBtn("\u0110\u1EC3 sau", Color.Rgb(241, 245, 249), Color.Rgb(71, 85, 105));
                 btnLater.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = 12 };
                 btnLater.Click += (s, e) => d.Dismiss();
-                var btnGo = MakeChipBtn("\uD83D\uDE80 C\u1EADp nh\u1EADt ngay", Color.Rgb(234, 88, 12), Color.White);
-                btnGo.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1.3f);
+                var btnGo = MakeDlgBtn("\uD83D\uDE80 C\u1EADp nh\u1EADt ngay", Color.Rgb(234, 88, 12), Color.White);
+                btnGo.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1.35f);
                 btnGo.Click += (s, e) => { d.Dismiss(); onUpdate(); };
                 row.AddView(btnLater); row.AddView(btnGo);
             }
             else
             {
-                var btnOk = MakeChipBtn("\u2728 Tuy\u1EC7t v\u1EDDi", Color.Rgb(16, 185, 129), Color.White);
+                var btnOk = MakeDlgBtn("\u2728 Tuy\u1EC7t v\u1EDDi", Color.Rgb(16, 185, 129), Color.White);
                 btnOk.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
                 btnOk.Click += (s, e) => d.Dismiss();
                 row.AddView(btnOk);
             }
             card.AddView(row);
-            d.SetContentView(card);
+            d.SetView(card);
             d.Show();
-            d.Window?.SetLayout((int)(Resources.DisplayMetrics.WidthPixels * 0.88), ViewGroup.LayoutParams.WrapContent);
+            d.Window?.SetBackgroundDrawable(new Android.Graphics.Drawables.ColorDrawable(Color.Transparent));
         }
+    }
 }
 }
 

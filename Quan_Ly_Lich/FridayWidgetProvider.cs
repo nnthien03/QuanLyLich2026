@@ -274,13 +274,8 @@ namespace QuanLyLich
                             }
                             views.SetImageViewBitmap(Resource.Id.img_pill_bg, pillBmp);
                             views.SetTextViewText(Resource.Id.txt_weather_alert, wInfo.AlertText);
-                            int defF2Col = prefs.GetInt("col_f2_alert", Color.Rgb(30, 41, 59)); views.SetTextColor(Resource.Id.txt_weather_alert, wInfo.Temp >= 34 ? Color.Rgb(185, 28, 28) : wInfo.Temp <= 21 ? Color.Rgb(3, 105, 161) : new Color(defF2Col));
-
-                            string miniIc = wInfo.Code >= 51 ? "\U0001F327\uFE0F" : wInfo.Temp >= 34 ? "\U0001F525" : wInfo.Temp <= 21 ? "\u2744\uFE0F" : wInfo.Code >= 2 ? "\u26C5" : "\u2600\uFE0F";
-                            views.SetTextViewText(Resource.Id.txt_weather_mini_icon, miniIc);
-                            views.SetTextViewText(Resource.Id.txt_temp_main, $"{wInfo.Temp:0}\u00B0C");
-                            views.SetTextColor(Resource.Id.txt_temp_main, wInfo.Temp <= 21 ? Color.Rgb(2, 132, 199) : wInfo.Temp >= 34 ? Color.Rgb(220, 38, 38) : Color.Rgb(15, 23, 42));
-                            views.SetTextViewText(Resource.Id.txt_temp_range, $"{wInfo.TempMin:0}\u00B0 \u2013 {wInfo.TempMax:0}\u00B0");
+                            int defF2Col = prefs.GetInt("col_f2_alert", Color.Rgb(30, 41, 59));
+                            views.SetTextColor(Resource.Id.txt_weather_alert, wInfo.Temp >= 34 ? Color.Rgb(185, 28, 28) : wInfo.Temp <= 21 ? Color.Rgb(3, 105, 161) : new Color(defF2Col));
                             var wBmp = ChibiBitmapHelper.GetChibi(ctx, wInfo.WeatherDrawable);
                             if (wBmp != null) views.SetImageViewBitmap(Resource.Id.img_chibi_weather, wBmp);
                         }

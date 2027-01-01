@@ -95,16 +95,19 @@ namespace QuanLyLich
             {
                 var pkg = PackageManager.GetPackageInfo(PackageName, 0);
                 using var http = new System.Net.Http.HttpClient();
-                http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "QuanLyLich2026");
-                string json = await http.GetStringAsync("https://api.github" + ".com/repos/nnthien03/QuanLyLich2026/releases/latest");
-                using var doc = System.Text.Json.JsonDocument.Parse(json);
-                string tag = doc.RootElement.GetProperty("tag_name").GetString().TrimStart('v', 'V');
+                http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Mozilla/5.0");
+                string ghBase = "https://github" + ".com/nnthien03/QuanLyLich2026/releases";
+                using var resp = await http.GetAsync(ghBase + "/latest");
+                string finalUrl = resp.RequestMessage?.RequestUri?.ToString() ?? "";
+                string rawTag = finalUrl.Contains("/tag/") ? finalUrl.Substring(finalUrl.LastIndexOf("/tag/") + 5) : "";
+                if (string.IsNullOrEmpty(rawTag)) return;
+                string tag = rawTag.TrimStart('v', 'V');
                 string[] parts = tag.Split("-b");
                 string rDisp = parts[0];
                 long rBuild = parts.Length > 1 && long.TryParse(parts[1], out var b) ? b : 0;
                 long curBuild = Build.VERSION.SdkInt >= BuildVersionCodes.P ? pkg.LongVersionCode : pkg.VersionCode;
                 bool hasNew = rBuild > 0 ? (rBuild > curBuild) : (rDisp != pkg.VersionName);
-                string apkUrl = doc.RootElement.GetProperty("assets")[0].GetProperty("browser_download_url").GetString();
+                string apkUrl = $"{ghBase}/download/{rawTag}/QuanLyLich_2026.apk";
                 if (!hasNew) { if (!silent) Toast.MakeText(this, "B\u1EA1n \u0111ang d\u00F9ng phi\u00EAn b\u1EA3n m\u1EDBi nh\u1EA5t!", ToastLength.Short)?.Show(); return; }
                 async System.Threading.Tasks.Task DoInstall()
                 {

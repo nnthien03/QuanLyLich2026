@@ -1,0 +1,33 @@
+name: Build and Release APK
+on:
+  push:
+    branches: [ main ]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'microsoft'
+          java-version: '21'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+          dotnet-quality: 'preview'
+      - name: Install Android Workload
+        run: dotnet workload install android
+      - name: Build Signed APK
+        working-directory: Quan_Ly_Lich
+        run: dotnet build -c Release -t:SignAndroidPackage -p:AutoPushInWorkflow=true
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER=$(grep -oP '(?<=<ApplicationVersion>)\d+' Quan_Ly_Lich/QuanLyLich.csproj)
+          DISP=$(grep -oP '(?<=<ApplicationDisplayVersion>)[\d\.]+' Quan_Ly_Lich/QuanLyLich.csproj)
+          APK=$(find Quan_Ly_Lich/bin/Release -name "*-Signed.apk" | head -n 1)
+          cp "$APK" QuanLyLich_2026.apk
+          gh release create "v${DISP}-b${VER}" QuanLyLich_2026.apk --title "Quản Lý Lịch 2026 v${DISP} (Build ${VER})" --notes "Bản cập nhật tự động v${DISP} - Build ${VER}"

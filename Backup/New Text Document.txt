@@ -1,0 +1,13 @@
+mkdir -p Backup && python3 -c '
+import glob, os, datetime
+ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+out_path = f"Backup/Backup_QuanLyLich_{ts}.txt"
+exts = (".cs", ".xml", ".csproj", ".yml")
+files = sorted([p for p in glob.glob("**/*", recursive=True) if os.path.isfile(p) and p.endswith(exts) and "/bin/" not in p and "/obj/" not in p])
+with open(out_path, "w", encoding="utf-8") as out:
+    out.write(f"=== BACKUP SNAPSHOT ({ts}) ===\nTotal files: {len(files)}\n\n")
+    for f in files:
+        out.write(f"\n==================== FILE: {f} ====================\n")
+        out.write(open(f, encoding="utf-8", errors="ignore").read() + "\n")
+print("OK da tao file backup moi:", out_path)
+' && git add Backup/ && git commit -m "Backup latest clean source code [skip ci]" && git pull --rebase && git push

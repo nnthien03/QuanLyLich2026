@@ -108,7 +108,7 @@ namespace QuanLyLich
                 long curBuild = Build.VERSION.SdkInt >= BuildVersionCodes.P ? pkg.LongVersionCode : pkg.VersionCode;
                 bool hasNew = rBuild > 0 ? (rBuild > curBuild) : (rDisp != pkg.VersionName);
                 string apkUrl = $"{ghBase}/download/{rawTag}/QuanLyLich_2026.apk";
-                if (!hasNew) { if (!silent) Toast.MakeText(this, "B\u1EA1n \u0111ang d\u00F9ng phi\u00EAn b\u1EA3n m\u1EDBi nh\u1EA5t!", ToastLength.Short)?.Show(); return; }
+                if (!hasNew) { if (!silent) ShowPrettyUpdateDialog("\u0110\u00E3 c\u1EADp nh\u1EADt b\u1EA3n m\u1EDBi nh\u1EA5t", $"\u2705 PHI\u00CAN B\u1EA2N v{pkg.VersionName} (Build {curBuild})", "\u1EE8ng d\u1EE5ng Qu\u1EA3n L\u00FD L\u1ECBch 2026 c\u1EE7a b\u1EA1n \u0111ang \u1EDF phi\u00EAn b\u1EA3n m\u1EDBi nh\u1EA5t, kh\u00F4ng c\u1EA7n c\u1EADp nh\u1EADt th\u00EAm.", false, null); return; }
                 async System.Threading.Tasks.Task DoInstall()
                 {
                     Toast.MakeText(this, $"\u0110ang t\u1EA3i b\u1EA3n {tag}...", ToastLength.Long)?.Show();
@@ -123,10 +123,7 @@ namespace QuanLyLich
                 }
                 if (_headerUpdateBtn != null) _headerUpdateBtn.Visibility = ViewStates.Visible;
                 if (!silent) { await DoInstall(); return; }
-                new AlertDialog.Builder(this).SetTitle($"\U0001F389 C\u00F3 phi\u00EAn b\u1EA3n m\u1EDBi ({tag})")
-                    .SetMessage("\u0110\u00E3 c\u00F3 b\u1EA3n c\u1EADp nh\u1EADt m\u1EDBi tr\u00EAn GitHub. B\u1EA1n c\u00F3 mu\u1ED1n t\u1EA3i v\u00E0 c\u00E0i \u0111\u1EB7t ngay kh\u00F4ng?")
-                    .SetPositiveButton("C\u1EADp nh\u1EADt ngay", async (s, e) => { try { await DoInstall(); } catch (Exception ex) { ShowAlert("L\u1ED7i c\u1EADp nh\u1EADt", ex.Message); } })
-                    .SetNegativeButton("\u0110\u1EC3 sau", (s, e) => { }).Show();
+                ShowPrettyUpdateDialog("\U0001F389 C\u00F3 phi\u00EAn b\u1EA3n m\u1EDBi!", $"\u2B06\uFE0F v{pkg.VersionName} \u2192 v{tag}", "\u0110\u00E3 c\u00F3 b\u1EA3n n\u00E2ng c\u1EA5p m\u1EDBi v\u1EDBi c\u00E1c c\u1EA3i ti\u1EBFn m\u1EDBi nh\u1EA5t. B\u1EA5m C\u1EADp nh\u1EADt ngay \u0111\u1EC3 t\u1EA3i v\u00E0 c\u00E0i \u0111\u1EB7t t\u1EF1 \u0111\u1ED9ng!", true, async () => { try { await DoInstall(); } catch (Exception ex) { ShowAlert("L\u1ED7i c\u1EADp nh\u1EADt", ex.Message); } });
             }
             catch (Exception ex) { if (!silent) ShowAlert("L\u1ED7i c\u1EADp nh\u1EADt", ex.Message); }
         }

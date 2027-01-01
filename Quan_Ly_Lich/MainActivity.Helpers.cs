@@ -127,6 +127,63 @@ namespace QuanLyLich
             iv.SetImageBitmap(bmp);
             return iv;
         }
+
+        protected void ShowPrettyUpdateDialog(string title, string badge, string msg, bool isNew, System.Action onUpdate)
+        {
+            var d = new Dialog(this);
+            d.RequestWindowFeature((int)WindowFeatures.NoTitle);
+            d.Window?.SetBackgroundDrawable(new Android.Graphics.Drawables.ColorDrawable(Color.Transparent));
+            var card = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            card.SetPadding(48, 44, 48, 40);
+            var bg = new GradientDrawable();
+            bg.SetColor(Color.White);
+            bg.SetCornerRadius(42f);
+            bg.SetStroke(4, isNew ? Color.Rgb(245, 158, 11) : Color.Rgb(16, 185, 129));
+            card.Background = bg;
+
+            var tvBadge = new TextView(this) { Text = badge, Gravity = GravityFlags.Center };
+            tvBadge.SetTextSize(Android.Util.ComplexUnitType.Sp, 12f);
+            tvBadge.SetTypeface(null, TypefaceStyle.Bold);
+            tvBadge.SetTextColor(isNew ? Color.Rgb(180, 83, 9) : Color.Rgb(4, 120, 87));
+            var badgeBg = new GradientDrawable();
+            badgeBg.SetColor(isNew ? Color.Rgb(254, 243, 199) : Color.Rgb(209, 250, 229));
+            badgeBg.SetCornerRadius(99f);
+            tvBadge.Background = badgeBg;
+            tvBadge.SetPadding(28, 10, 28, 10);
+            var lpB = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { Gravity = GravityFlags.CenterHorizontal, BottomMargin = 20 };
+            card.AddView(tvBadge, lpB);
+
+            AddCenteredText(card, title, 19f, Color.Rgb(15, 23, 42), true);
+            var tvMsg = new TextView(this) { Text = msg, Gravity = GravityFlags.Center };
+            tvMsg.SetTextSize(Android.Util.ComplexUnitType.Sp, 14f);
+            tvMsg.SetTextColor(Color.Rgb(71, 85, 105));
+            tvMsg.SetLineSpacing(6f, 1.1f);
+            tvMsg.SetPadding(8, 16, 8, 32);
+            card.AddView(tvMsg);
+
+            var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            if (isNew && onUpdate != null)
+            {
+                var btnLater = MakeChipBtn("\u0110\u1EC3 sau", Color.Rgb(241, 245, 249), Color.Rgb(71, 85, 105));
+                btnLater.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = 12 };
+                btnLater.Click += (s, e) => d.Dismiss();
+                var btnGo = MakeChipBtn("\uD83D\uDE80 C\u1EADp nh\u1EADt ngay", Color.Rgb(234, 88, 12), Color.White);
+                btnGo.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1.3f);
+                btnGo.Click += (s, e) => { d.Dismiss(); onUpdate(); };
+                row.AddView(btnLater); row.AddView(btnGo);
+            }
+            else
+            {
+                var btnOk = MakeChipBtn("\u2728 Tuy\u1EC7t v\u1EDDi", Color.Rgb(16, 185, 129), Color.White);
+                btnOk.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+                btnOk.Click += (s, e) => d.Dismiss();
+                row.AddView(btnOk);
+            }
+            card.AddView(row);
+            d.SetContentView(card);
+            d.Show();
+            d.Window?.SetLayout((int)(Resources.DisplayMetrics.WidthPixels * 0.88), ViewGroup.LayoutParams.WrapContent);
+        }
 }
 }
 

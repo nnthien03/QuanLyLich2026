@@ -220,5 +220,3 @@ namespace QuanLyLich
         }
     }
 }
-}
-

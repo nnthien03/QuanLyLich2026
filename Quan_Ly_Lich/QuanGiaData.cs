@@ -23,7 +23,7 @@ namespace QuanLyLich
             new TimeSlot(7, 0, "Chu\u1EA9n b\u1ECB \u0111i l\u00E0m", "gio_0700_chuan_bi"),
             new TimeSlot(7, 30, "B\u1EAFt \u0111\u1EA7u \u0111i", "gio_0730_di_lam"),
             new TimeSlot(8, 0, "V\u00E0o l\u00E0m", "gio_0800_vao_lam"),
-            new TimeSlot(9, 15, "T\u1EADp trung", "gio_0915_tap_trung"),
+            new TimeSlot(9, 15, "T\u1EADp trung", "gio_1345_ca_chieu"),
             new TimeSlot(10, 30, "\u0110i ch\u1ECDn c\u01A1m", "gio_1030_chon_com"),
             new TimeSlot(11, 50, "R\u1EEDa tay", "gio_1150_rua_tay"),
             new TimeSlot(12, 0, "\u0102n c\u01A1m", "gio_1200_an_com"),
@@ -56,6 +56,7 @@ namespace QuanLyLich
             if (lunar.Month == 12 && lunar.Day == 23) return "ONG_TAO";
             if (lunar.Month == 12 && (lunar.Day == 29 || lunar.Day == 30)) return "GIAO_THUA";
             if (now.Month == 2 && now.Day == 14) return "VALENTINE";
+            if (now.Month == 2 && now.Day == 27) return "THAY_THUOC";
             if (now.Month == 3 && now.Day == 8) return "LE_8_3";
             if (lunar.Month == 3 && lunar.Day == 10) return "GIO_TO";
             if (now.Month == 4 && now.Day == 30) return "LE_30_4";
@@ -89,17 +90,18 @@ namespace QuanLyLich
                 "VALENTINE" => "le_valentine",
                 "LE_8_3" or "LE_20_10" => "le_phu_nu",
                 "THIEU_NHI" => "le_thieu_nhi",
-                "LE_20_11" => "le_nha_giao",
+                "LE_20_11" => "le_sinh_nhat_alt",
+                "THAY_THUOC" => "gio_0915_tap_trung",
                 "TET_AM" => "le_tet_nguyen_dan",
                 "ONG_TAO" => "le_ong_tao",
                 "GIO_TO" => "le_gio_to",
                 "VU_LAN" => "le_vu_lan",
-                "TRUNG_THU" => "le_trung_thu",
+                "TRUNG_THU" => (DateTime.Now.Hour % 2 == 0 ? "le_trung_thu" : "le_nha_giao"),
                 "GIAO_THUA" => "le_giao_thua",
                 "NOEL" => "le_noel",
                 "HALLOWEEN" => "le_halloween",
                 "QUOC_KHANH" => "le_quoc_khanh",
-                "LE_30_4" or "LE_1_5" => "le_30_4",
+                "LE_30_4" or "LE_1_5" => (DateTime.Now.Hour % 2 == 0 ? "le_30_4" : "le_co_do_alt"),
                 "GIO_AM_LICH" => "le_gio_am_lich",
                 _ => "le_sinh_nhat_alt"
             };
@@ -134,12 +136,12 @@ namespace QuanLyLich
             var slot = Slots[slotIdx];
             bool isHolidayOff = evCode is "TET_DUONG" or "TET_AM" or "GIAO_THUA" or "GIO_TO" or "LE_30_4" or "LE_1_5" or "QUOC_KHANH";
             bool isRestDay = (isHolidayOff || (prefs.GetBoolean("sunday_rest", true) && now.DayOfWeek == DayOfWeek.Sunday)) && slotIdx >= 2 && slotIdx <= 16 && forcedSlotIdx < 0;
+            if (isHolidayOff && slotIdx >= 2 && slotIdx <= 16 && forcedSlotIdx < 0)
+                return (GetEventChibi(ctx, evCode), evCode, "Ngh\u1EC9 L\u1EC5", particle);
             if (isRestDay)
             {
                 string sunDrw = (now.Hour % 2 == 0) ? "chu_nhat" : "cn_chill_1";
-                string restCat = isHolidayOff ? evCode : "SUNDAY_REST";
-                string restTitle = isHolidayOff ? "Ngh\u1EC9 L\u1EC5" : "Ngh\u1EC9 Ch\u1EE7 Nh\u1EADt";
-                return (ChibiBitmapHelper.GetChibi(ctx, sunDrw), restCat, restTitle, particle);
+                return (ChibiBitmapHelper.GetChibi(ctx, sunDrw), "SUNDAY_REST", "Ngh\u1EC9 Ch\u1EE7 Nh\u1EADt", particle);
             }
             return (ChibiBitmapHelper.GetChibi(ctx, slot.DrawableName), $"SLOT_{slotIdx}", slot.Title, particle);
         }

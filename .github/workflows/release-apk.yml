@@ -28,7 +28,7 @@ jobs:
           DISP="${MAJ}.${MIN}"
           sed -i "s|<ApplicationVersion>[0-9]*</ApplicationVersion>|<ApplicationVersion>${VER}</ApplicationVersion>|g" QuanLyLich.csproj
           sed -i "s|<ApplicationDisplayVersion>[0-9.]*</ApplicationDisplayVersion>|<ApplicationDisplayVersion>${DISP}</ApplicationDisplayVersion>|g" QuanLyLich.csproj
-          dotnet build -c Release -t:SignAndroidPackage -p:AutoPushInWorkflow=true
+          dotnet build -c Release -r android-arm64 -t:SignAndroidPackage -p:AutoPushInWorkflow=true
           APK=$(find bin/Release -name "*-Signed.apk" | head -n 1)
           cp "$APK" ../QuanLyLich_2026.apk
           echo "VER=$VER" >> $GITHUB_ENV
@@ -38,4 +38,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           for old in $(gh release list --limit 20 --json tagName -q '.[].tagName' | tail -n +3); do gh release delete "$old" -y --cleanup-tag || true; done
-          gh release create "v${DISP}-b${VER}" QuanLyLich_2026.apk --title "Quản Lý Lịch 2026 — v${DISP} (Build ${VER})" --notes "Bản phát hành chính thức v${DISP} (Build ${VER})"
+          gh release create "v${DISP}-b${VER}" QuanLyLich_2026.apk --title "Quản Lý Lịch 2026 v${DISP}" --notes "Bản phát hành chính thức v${DISP}"

@@ -130,7 +130,7 @@ namespace QuanLyLich
 
         protected void ShowPrettyUpdateDialog(string title, string badge, string msg, bool isNew, System.Action onUpdate)
         {
-            var d = new Dialog(this);
+            var d = new Android.App.Dialog(this);
             d.RequestWindowFeature((int)WindowFeatures.NoTitle);
             d.Window?.SetBackgroundDrawable(new Android.Graphics.Drawables.ColorDrawable(Color.Transparent));
             var card = new LinearLayout(this) { Orientation = Orientation.Vertical };

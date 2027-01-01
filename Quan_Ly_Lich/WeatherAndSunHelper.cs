@@ -92,7 +92,6 @@ namespace QuanLyLich
             string latS = lat.ToString(CultureInfo.InvariantCulture);
             string lonS = lon.ToString(CultureInfo.InvariantCulture);
             string iqKey = prefs.GetString("airvisual_api_key", "");
-            string iqKey = prefs.GetString("airvisual_api_key", "");
 
             if (!string.IsNullOrWhiteSpace(iqKey))
             {

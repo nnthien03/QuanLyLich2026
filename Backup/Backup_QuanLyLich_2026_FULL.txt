@@ -1,4 +1,4 @@
-=== BACKUP FULL QUAN LY LICH 2026 (2027-01-01 04:30:27) ===
+=== BACKUP FULL QUAN LY LICH 2026 (2027-01-01 04:33:32) ===
 Total files: 17
 
 
@@ -574,7 +574,7 @@ namespace QuanLyLich
 
         protected void ShowPrettyUpdateDialog(string title, string badge, string msg, bool isNew, System.Action onUpdate)
         {
-            var d = new Dialog(this);
+            var d = new Android.App.Dialog(this);
             d.RequestWindowFeature((int)WindowFeatures.NoTitle);
             d.Window?.SetBackgroundDrawable(new Android.Graphics.Drawables.ColorDrawable(Color.Transparent));
             var card = new LinearLayout(this) { Orientation = Orientation.Vertical };
@@ -1672,7 +1672,6 @@ namespace QuanLyLich
 
             string latS = lat.ToString(CultureInfo.InvariantCulture);
             string lonS = lon.ToString(CultureInfo.InvariantCulture);
-            string iqKey = prefs.GetString("airvisual_api_key", "");
             string iqKey = prefs.GetString("airvisual_api_key", "");
 
             if (!string.IsNullOrWhiteSpace(iqKey))

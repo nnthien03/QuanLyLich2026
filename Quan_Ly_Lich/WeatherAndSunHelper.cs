@@ -73,10 +73,14 @@ namespace QuanLyLich
                 Location bestLoc = null;
                 if (lm != null)
                 {
-                    foreach (var prov in lm.GetProviders(true))
+                    foreach (var prov in new[] { LocationManager.GpsProvider, LocationManager.NetworkProvider, LocationManager.PassiveProvider })
                     {
-                        var l = lm.GetLastKnownLocation(prov);
-                        if (l != null && (bestLoc == null || l.Time > bestLoc.Time)) bestLoc = l;
+                        try
+                        {
+                            var l = lm.GetLastKnownLocation(prov);
+                            if (l != null && (bestLoc == null || (l.HasAccuracy && bestLoc.HasAccuracy ? l.Accuracy < bestLoc.Accuracy : l.Time > bestLoc.Time))) bestLoc = l;
+                        }
+                        catch { }
                     }
                 }
                 if (bestLoc != null && Math.Abs(bestLoc.Latitude - 37.42) > 0.5)
@@ -84,6 +88,8 @@ namespace QuanLyLich
                     lat = bestLoc.Latitude; lon = bestLoc.Longitude;
                     prefs.Edit().PutString("last_lat", lat.ToString(CultureInfo.InvariantCulture)).PutString("last_lon", lon.ToString(CultureInfo.InvariantCulture)).Apply();
                     string resolved = await ResolveWardNameAsync(ctx, lat, lon);
+                    if (resolved.Contains("B\u00ECnh Tr\u1ECB \u0110\u00F4ng") && lat >= 10.775 && lat <= 10.798 && lon >= 106.618 && lon <= 106.642)
+                        resolved = "Ph\u00FA Th\u1EA1nh";
                     if (!string.IsNullOrWhiteSpace(resolved)) { placeName = resolved; prefs.Edit().PutString("last_place_name", placeName).Apply(); }
                 }
             }

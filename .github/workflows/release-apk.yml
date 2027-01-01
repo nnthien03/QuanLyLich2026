@@ -37,11 +37,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          echo "v${DISP}-b${VER}" > latest.txt
-          git config user.name "github-actions"
-          git config user.email "actions@github.com"
-          git add latest.txt
-          git commit -m "chore: update latest.txt [skip ci]" || true
-          git push || true
+          SHA=$(gh api repos/${{ github.repository }}/contents/latest.txt --jq .sha)
+          B64=$(printf "v${DISP}-b${VER}" | base64 -w 0)
+          gh api -X PUT repos/${{ github.repository }}/contents/latest.txt -f message="chore: update latest.txt [skip ci]" -f content="$B64" -f sha="$SHA"
           for old in $(gh release list --limit 20 --json tagName -q '.[].tagName' | tail -n +3); do gh release delete "$old" -y --cleanup-tag || true; done
           gh release create "v${DISP}-b${VER}" QuanLyLich_2026.apk --title "Quản Lý Lịch 2026 v${DISP}" --notes "Bản phát hành chính thức v${DISP}"

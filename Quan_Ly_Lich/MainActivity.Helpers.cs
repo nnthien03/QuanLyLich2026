@@ -149,6 +149,7 @@ namespace QuanLyLich
         private static bool _updateDialogOpen = false;
         protected void ShowPrettyUpdateDialog(string title, string badge, string msg, bool isNew, System.Action onUpdate)
         {
+            RunOnUiThread(() => {
             if (_updateDialogOpen || IsFinishing || IsDestroyed) return;
             _updateDialogOpen = true;
             var d = new Android.App.AlertDialog.Builder(this).Create();
@@ -215,8 +216,9 @@ namespace QuanLyLich
             }
             card.AddView(row);
             d.SetView(card);
-            d.Show();
             d.Window?.SetBackgroundDrawable(new Android.Graphics.Drawables.ColorDrawable(Color.Transparent));
+            d.Show();
+            });
         }
     }
 }

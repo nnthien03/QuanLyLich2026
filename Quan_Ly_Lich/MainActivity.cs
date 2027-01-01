@@ -24,6 +24,7 @@ namespace QuanLyLich
         private readonly List<TextView> _tabLabels = new List<TextView>();
         private float _touchStartX, _touchStartY;
         private bool _hasSwiped;
+        private ImageView _headerUpdateBtn;
 
         protected override void OnCreate(Bundle savedInstanceState)
         {
@@ -37,10 +38,12 @@ namespace QuanLyLich
             }
             var root = new LinearLayout(this) { Orientation = Orientation.Vertical };
             root.SetFitsSystemWindows(true); root.SetBackgroundColor(Color.Rgb(242, 244, 248));
-            var header = new LinearLayout(this) { Orientation = Orientation.Horizontal }; header.SetPadding(36, 48, 36, 16);
-            var tvTitle = new TextView(this) { Text = "QU\u1EA2N L\u00DD L\u1ECBCH 2026" };
-            tvTitle.SetTextSize(Android.Util.ComplexUnitType.Sp, 23); tvTitle.SetTextColor(Color.Rgb(15, 23, 42)); tvTitle.SetTypeface(null, TypefaceStyle.Bold);
-            header.AddView(tvTitle); root.AddView(header);
+            var header = new LinearLayout(this) { Orientation = Orientation.Horizontal }; header.SetGravity(GravityFlags.CenterVertical); header.SetPadding(36, 44, 32, 12);
+            var tvTitle = new TextView(this) { Text = "QU\u1EA2N L\u00DD L\u1ECBCH 2026", LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) };
+            tvTitle.SetTextSize(Android.Util.ComplexUnitType.Sp, 22); tvTitle.SetTextColor(Color.Rgb(15, 23, 42)); tvTitle.SetTypeface(null, TypefaceStyle.Bold);
+            _headerUpdateBtn = BuildCartoonUpdateBtn(92, 54); _headerUpdateBtn.Visibility = ViewStates.Gone;
+            _headerUpdateBtn.Click += async (s, e) => await CheckAppUpdateAsync(false);
+            header.AddView(tvTitle); header.AddView(_headerUpdateBtn); root.AddView(header);
             _pinnedTopBox = new LinearLayout(this) { Orientation = Orientation.Vertical }; _pinnedTopBox.SetPadding(28, 0, 28, 4); root.AddView(_pinnedTopBox);
             var scroll = new ScrollView(this) { LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f) };
             _contentBox = new LinearLayout(this) { Orientation = Orientation.Vertical }; _contentBox.SetPadding(28, 8, 28, 32); scroll.AddView(_contentBox); root.AddView(scroll);
@@ -115,6 +118,7 @@ namespace QuanLyLich
                     intent.AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.NewTask);
                     StartActivity(intent);
                 }
+                if (_headerUpdateBtn != null) _headerUpdateBtn.Visibility = ViewStates.Visible;
                 if (!silent) { await DoInstall(); return; }
                 new AlertDialog.Builder(this).SetTitle($"\U0001F389 C\u00F3 phi\u00EAn b\u1EA3n m\u1EDBi ({tag})")
                     .SetMessage("\u0110\u00E3 c\u00F3 b\u1EA3n c\u1EADp nh\u1EADt m\u1EDBi tr\u00EAn GitHub. B\u1EA1n c\u00F3 mu\u1ED1n t\u1EA3i v\u00E0 c\u00E0i \u0111\u1EB7t ngay kh\u00F4ng?")
@@ -367,7 +371,9 @@ namespace QuanLyLich
                 var upd = DateTimeOffset.FromUnixTimeMilliseconds(pkg.LastUpdateTime).LocalDateTime;
                 AddCenteredText(card, "Qu\u1EA3n L\u00FD L\u1ECBch 2026 Pro", 17, Color.Rgb(15, 23, 42), true);
                 AddCenteredText(card, $"Phi\u00EAn b\u1EA3n: {pkg.VersionName}\nC\u00E0i \u0111\u1EB7t: {ins:dd/MM/yyyy HH:mm} \u2022 C\u1EADp nh\u1EADt: {upd:dd/MM/yyyy HH:mm}\n\u00A9 2026 Qu\u1EA3n L\u00FD L\u1ECBch \u2022 B\u1EA3n quy\u1EC1n thu\u1ED9c v\u1EC1 TomK.", 12.5f, Color.Rgb(71, 85, 105), false);
-                var bUpd = MakeChipBtn("\uD83D\uDD04 Ki\u1EC3m tra & C\u1EADp nh\u1EADt b\u1EA3n m\u1EDBi", Color.Rgb(236, 253, 245), Color.Rgb(5, 150, 105));
+                var bUpd = BuildCartoonUpdateBtn(156, 88);
+                ((LinearLayout.LayoutParams)bUpd.LayoutParameters).Gravity = GravityFlags.CenterHorizontal;
+                ((LinearLayout.LayoutParams)bUpd.LayoutParameters).TopMargin = 16;
                 bUpd.Click += async (s, e) => await CheckAppUpdateAsync(false);
                 card.AddView(bUpd);
                 _contentBox.AddView(card);

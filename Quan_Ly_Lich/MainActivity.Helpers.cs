@@ -61,6 +61,72 @@ namespace QuanLyLich
             bRst.Click += (s, e) => { sb.Progress = defVal; onVal(defVal); RenderScreen(); };
             p.AddView(sb);
         }
-    }
+    
+        protected ImageView BuildCartoonUpdateBtn(int widthDp, int heightDp)
+        {
+            float d = Resources.DisplayMetrics.Density;
+            int w = (int)(widthDp * d), h = (int)(heightDp * d);
+            var bmp = Bitmap.CreateBitmap(w, h, Bitmap.Config.Argb8888);
+            using var c = new Canvas(bmp);
+            using var paint = new Paint(PaintFlags.AntiAlias);
+            var brown = Color.Rgb(93, 50, 25);
+            float pad = 4f * d, topOff = h * 0.28f, r = 14f * d;
+
+            paint.SetStyle(Paint.Style.Fill); paint.Color = brown;
+            c.DrawRoundRect(new RectF(pad, topOff + 4f * d, w - pad, h - pad), r, r, paint);
+            paint.Color = Color.Rgb(255, 196, 107);
+            c.DrawRoundRect(new RectF(pad, topOff, w - pad, h - pad - 4f * d), r, r, paint);
+
+            c.Save();
+            var clipP = new Path();
+            clipP.AddRoundRect(new RectF(pad, topOff, w - pad, h - pad - 4f * d), r, r, Path.Direction.Cw);
+            c.ClipPath(clipP);
+            paint.Color = Color.Rgb(224, 90, 43);
+            c.DrawRect(pad, topOff + (h - topOff - pad - 4f * d) * 0.48f, w - pad, h - pad - 4f * d, paint);
+            c.Restore();
+
+            paint.SetStyle(Paint.Style.Stroke); paint.StrokeWidth = 3f * d; paint.Color = brown;
+            c.DrawRoundRect(new RectF(pad, topOff, w - pad, h - pad - 4f * d), r, r, paint);
+
+            paint.SetStyle(Paint.Style.Fill); paint.Color = Color.White;
+            paint.TextAlign = Paint.Align.Center; paint.SetTypeface(Typeface.DefaultBold);
+            paint.TextSize = (h - topOff) * 0.36f;
+            c.DrawText("UPDATE", w * 0.5f, h - pad - 8f * d, paint);
+
+            float gx = w * 0.34f, gy = h * 0.31f, rOut = h * 0.25f, rIn = h * 0.19f;
+            for (int i = 0; i < 8; i++)
+            {
+                double ang = i * Math.PI / 4.0;
+                c.Save(); c.Translate(gx, gy); c.Rotate((float)(ang * 180.0 / Math.PI));
+                paint.SetStyle(Paint.Style.Fill); paint.Color = Color.Rgb(72, 169, 230);
+                c.DrawRoundRect(new RectF(-rOut * 0.24f, -rOut * 1.15f, rOut * 0.24f, -rIn * 0.85f), 2f * d, 2f * d, paint);
+                paint.SetStyle(Paint.Style.Stroke); paint.StrokeWidth = 2.2f * d; paint.Color = brown;
+                c.DrawRoundRect(new RectF(-rOut * 0.24f, -rOut * 1.15f, rOut * 0.24f, -rIn * 0.85f), 2f * d, 2f * d, paint);
+                c.Restore();
+            }
+            paint.SetStyle(Paint.Style.Fill); paint.Color = Color.Rgb(72, 169, 230); c.DrawCircle(gx, gy, rIn, paint);
+            paint.SetStyle(Paint.Style.Stroke); paint.StrokeWidth = 2.5f * d; paint.Color = brown; c.DrawCircle(gx, gy, rIn, paint);
+            paint.SetStyle(Paint.Style.Fill); paint.Color = Color.Rgb(149, 206, 56); c.DrawCircle(gx, gy, rIn * 0.72f, paint);
+            paint.Color = Color.White; c.DrawCircle(gx, gy, rIn * 0.34f, paint);
+            paint.SetStyle(Paint.Style.Stroke); paint.Color = brown; c.DrawCircle(gx, gy, rIn * 0.34f, paint);
+
+            float vx = w * 0.68f, vy = h * 0.35f, vs = h * 0.17f;
+            Path MakeV(float dy) {
+                var pth = new Path();
+                pth.MoveTo(vx - vs, vy - vs * 0.5f + dy); pth.LineTo(vx, vy + vs * 0.55f + dy); pth.LineTo(vx + vs, vy - vs * 0.5f + dy);
+                pth.LineTo(vx + vs * 0.65f, vy - vs * 0.85f + dy); pth.LineTo(vx, vy - vs * 0.15f + dy); pth.LineTo(vx - vs * 0.65f, vy - vs * 0.85f + dy);
+                pth.Close(); return pth;
+            }
+            var vBot = MakeV(vs * 0.65f); var vTop = MakeV(0);
+            paint.SetStyle(Paint.Style.Fill); paint.Color = Color.White; c.DrawPath(vBot, paint);
+            paint.SetStyle(Paint.Style.Stroke); paint.StrokeWidth = 2.5f * d; paint.Color = brown; c.DrawPath(vBot, paint);
+            paint.SetStyle(Paint.Style.Fill); paint.Color = Color.Rgb(149, 206, 56); c.DrawPath(vTop, paint);
+            paint.SetStyle(Paint.Style.Stroke); paint.Color = brown; c.DrawPath(vTop, paint);
+
+            var iv = new ImageView(this) { LayoutParameters = new LinearLayout.LayoutParams(w, h) };
+            iv.SetImageBitmap(bmp);
+            return iv;
+        }
+}
 }
 

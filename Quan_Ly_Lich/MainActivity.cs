@@ -135,6 +135,12 @@ namespace QuanLyLich
                             var apkFile = new Java.IO.File(CacheDir, "update.apk");
                             if (apkFile.Exists()) apkFile.Delete();
                             System.IO.File.WriteAllBytes(apkFile.AbsolutePath, bytes);
+                            if (Build.VERSION.SdkInt >= BuildVersionCodes.O && !PackageManager.CanRequestPackageInstalls())
+                            {
+                                Toast.MakeText(this, "Vui l\u00F2ng b\u1EADt quy\u1EC1n C\u00E0i \u0111\u1EB7t \u1EE9ng d\u1EE5ng kh\u00F4ng x\u00E1c \u0111\u1ECBnh r\u1ED3i b\u1EA5m C\u1EADp nh\u1EADt l\u1EA1i!", ToastLength.Long)?.Show();
+                                StartActivity(new Intent(Android.Provider.Settings.ActionManageUnknownAppSources, Android.Net.Uri.Parse("package:" + PackageName)));
+                                return;
+                            }
                             var uri = AndroidX.Core.Content.FileProvider.GetUriForFile(this, "com.tomk.quanlylich2026.fileprovider", apkFile);
                             var intent = new Intent(Intent.ActionView);
                             intent.SetDataAndType(uri, "application/vnd.android.package-archive");

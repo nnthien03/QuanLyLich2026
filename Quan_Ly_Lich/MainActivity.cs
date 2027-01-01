@@ -293,39 +293,27 @@ namespace QuanLyLich
             var st = QuanGiaData.ResolveState(this, now, 80, false, _prefs.GetInt("test_slot", -1), _prefs.GetString("test_event", ""));
             if (_settingsPage == 1 || _settingsPage == 2)
             {
-                var prevCard = MakeWhiteCard();
-                var bgPrev = new GradientDrawable();
-                int bgCol = _prefs.GetInt("bg_color", Color.White);
+                var prevCard = MakeWhiteCard(); var bgPrev = new GradientDrawable(); int bgCol = _prefs.GetInt("bg_color", Color.White);
                 if (bgCol == -999999) { bgPrev.SetOrientation(GradientDrawable.Orientation.LeftRight); bgPrev.SetColors(new int[] { Color.Argb(_prefs.GetInt("bg_alpha", 175), 224, 242, 254), Color.Argb(_prefs.GetInt("bg_alpha", 175), 254, 245, 228) }); } else bgPrev.SetColor(Color.Argb(_prefs.GetInt("bg_alpha", 175), Color.GetRedComponent(bgCol), Color.GetGreenComponent(bgCol), Color.GetBlueComponent(bgCol)));
-                bgPrev.SetCornerRadius(_prefs.GetFloat("bg_radius", 88f));
-                prevCard.Background = bgPrev;
-                var pRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-                var imgP = new ImageView(this) { LayoutParameters = new LinearLayout.LayoutParams(175, 175) };
-                if (st.Image != null) imgP.SetImageBitmap(st.Image);
-                pRow.AddView(imgP);
+                bgPrev.SetCornerRadius(_prefs.GetFloat("bg_radius", 88f)); prevCard.Background = bgPrev;
+                var pRow = new LinearLayout(this) { Orientation = Orientation.Horizontal }; var imgP = new ImageView(this) { LayoutParameters = new LinearLayout.LayoutParams(165, 165) };
+                if (st.Image != null) imgP.SetImageBitmap(st.Image); pRow.AddView(imgP);
                 var pText = new LinearLayout(this) { Orientation = Orientation.Vertical, LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) };
                 var tvClock = new TextView(this) { Text = _prefs.GetInt("test_slot", -1) >= 0 ? $"{QuanGiaData.Slots[_prefs.GetInt("test_slot", 0)].Hour:00}:{QuanGiaData.Slots[_prefs.GetInt("test_slot", 0)].Minute:00}:00" : now.ToString("HH:mm:ss"), Gravity = GravityFlags.Center };
-                tvClock.SetTextSize(Android.Util.ComplexUnitType.Sp, 32f); tvClock.SetTextColor(new Color(_prefs.GetInt("col_clock", Color.Rgb(15, 23, 42)))); tvClock.SetTypeface(null, TypefaceStyle.Bold);
-                pText.AddView(tvClock);
+                tvClock.SetTextSize(Android.Util.ComplexUnitType.Sp, 30f); tvClock.SetTextColor(new Color(_prefs.GetInt("col_clock", Color.Rgb(15, 23, 42)))); tvClock.SetTypeface(ResolveFont(_prefs.GetInt("font_clock", 0)), TypefaceStyle.Bold); pText.AddView(tvClock);
                 var tvQ = new TextView(this) { Text = QuanGiaData.GetQuote(this, st.Category, now), Gravity = GravityFlags.Center };
-                tvQ.SetTextSize(Android.Util.ComplexUnitType.Sp, 13.5f); tvQ.SetTextColor(new Color(_prefs.GetInt("col_quote", Color.Rgb(30, 64, 175)))); tvQ.SetTypeface(null, TypefaceStyle.Bold);
-                pText.AddView(tvQ);
-                string[] thuVn = { "Ch\u1EE7 Nh\u1EADt", "Th\u1EE9 Hai", "Th\u1EE9 Ba", "Th\u1EE9 T\u01B0", "Th\u1EE9 N\u0103m", "Th\u1EE9 S\u00E1u", "Th\u1EE9 B\u1EA3y" };
-                var lu = LunarCalendarHelper.SolarToLunar(now);
-                AddCenteredText(pText, $"{thuVn[(int)now.DayOfWeek]}, {now:dd/MM} \u2022 \u00C2m {lu.Day}/{lu.Month}", 12.5f, new Color(_prefs.GetInt("col_date", Color.Rgb(15, 23, 42))), true);
+                tvQ.SetTextSize(Android.Util.ComplexUnitType.Sp, 13f); tvQ.SetTextColor(new Color(_prefs.GetInt("col_quote", Color.Rgb(30, 64, 175)))); tvQ.SetTypeface(ResolveFont(_prefs.GetInt("font_quote", 0)), TypefaceStyle.Bold); pText.AddView(tvQ);
+                string[] thuVn = { "Ch\u1EE7 Nh\u1EADt", "Th\u1EE9 Hai", "Th\u1EE9 Ba", "Th\u1EE9 T\u01B0", "Th\u1EE9 N\u0103m", "Th\u1EE9 S\u00E1u", "Th\u1EE9 B\u1EA3y" }; var lu = LunarCalendarHelper.SolarToLunar(now);
+                var tvD = new TextView(this) { Text = $"{thuVn[(int)now.DayOfWeek]}, {now:dd/MM} \u2022 \u00C2m {lu.Day}/{lu.Month}", Gravity = GravityFlags.Center };
+                tvD.SetTextSize(Android.Util.ComplexUnitType.Sp, 12f); tvD.SetTextColor(new Color(_prefs.GetInt("col_date", Color.Rgb(15, 23, 42)))); tvD.SetTypeface(ResolveFont(_prefs.GetInt("font_date", 0)), TypefaceStyle.Bold); pText.AddView(tvD);
                 pRow.AddView(pText); prevCard.AddView(pRow); _pinnedTopBox.AddView(prevCard);
             }
-            if (_settingsPage > 0)
-            {
-                var btnBack = MakeChipBtn("\u2190 Quay l\u1EA1i 5 m\u1EE5c Ti\u1EC7n \u00CDch & C\u00E0i \u0110\u1EB7t", Color.Rgb(226, 232, 240), Color.Rgb(15, 23, 42));
-                btnBack.Click += (s, e) => { _settingsPage = 0; _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", "").Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); };
-                _pinnedTopBox.AddView(btnBack);
-            }
+            if (_settingsPage > 0) { var btnBack = MakeChipBtn("\u2190 Quay l\u1EA1i 5 m\u1EE5c Ti\u1EC7n \u00CDch & C\u00E0i \u0110\u1EB7t", Color.Rgb(226, 232, 240), Color.Rgb(15, 23, 42)); btnBack.Click += (s, e) => { _settingsPage = 0; _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", "").Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); }; _pinnedTopBox.AddView(btnBack); }
             if (_settingsPage == 0)
             {
                 var menuCard = MakeWhiteCard();
-                AddMenuRow(menuCard, "1. \U0001F441 Ki\u1EC3m tra & M\u00F4 ph\u1ECFng Widget", "Test nhanh 21 m\u1ED1c gi\u1EDD, 18 ng\u00E0y l\u1EC5 & ch\u1ECDn ng\u00E0y b\u1EA5t k\u1EF3", () => { _settingsPage = 1; RenderScreen(); });
-                AddMenuRow(menuCard, "2. \U0001F3A8 Giao di\u1EC7n Widget & Ghim m\u00E0n h\u00ECnh", "Ch\u1EC9nh \u0111\u1ED9 trong su\u1ED1t, bo g\u00F3c, c\u1EE1 ch\u1EEF & ghim 4x2", () => { _settingsPage = 2; RenderScreen(); });
+                AddMenuRow(menuCard, "1. \U0001F441 Ki\u1EC3m tra & M\u00F4 ph\u1ECFng Widget", "Test nhanh 21 m\u1ED1c gi\u1EDD, 19 ng\u00E0y l\u1EC5 & ch\u1ECDn ng\u00E0y b\u1EA5t k\u1EF3", () => { _settingsPage = 1; RenderScreen(); });
+                AddMenuRow(menuCard, "2. \U0001F3A8 Giao di\u1EC7n Widget & Ghim m\u00E0n h\u00ECnh", "Ch\u1EC9nh m\u00E0u & font M\u1EB7t 1, M\u1EB7t 2 & ghim 4x2", () => { _settingsPage = 2; RenderScreen(); });
                 AddMenuRow(menuCard, "3. \U0001F50A Th\u00F4ng b\u00E1o & Gi\u1ECDng n\u00F3i Ti\u1EBFng Vi\u1EC7t", "Gi\u1ECDng \u0111\u1ECDc TTS, ngh\u1EC9 Ch\u1EE7 Nh\u1EADt & tai nghe", () => { _settingsPage = 3; RenderScreen(); });
                 AddMenuRow(menuCard, "4. \U0001F4E6 S\u1ED5 Gi\u1ED7 \u00C2m L\u1ECBch & H\u1ED9p Th\u1EDDi Gian", "L\u01B0u ng\u00E0y gi\u1ED7/sinh nh\u1EADt \u00C2L & S\u1ED5 l\u01B0u ni\u1EC7m", () => { _settingsPage = 4; RenderScreen(); });
                 AddMenuRow(menuCard, "5. \u2139 Th\u00F4ng tin \u1EE9ng d\u1EE5ng & B\u1EA3n quy\u1EC1n", "Phi\u00EAn b\u1EA3n, ng\u00E0y c\u00E0i \u0111\u1EB7t & b\u1EA3n quy\u1EC1n TomK", () => { _settingsPage = 5; RenderScreen(); });
@@ -333,41 +321,40 @@ namespace QuanLyLich
             }
             else if (_settingsPage == 1)
             {
-                var card = MakeWhiteCard();
-                var topBtns = new LinearLayout(this) { Orientation = Orientation.Horizontal };
-                var bReal = MakeChipBtn("\u21BA GI\u1EDC TH\u1EACT", Color.Rgb(254, 242, 242), Color.Rgb(220, 38, 38)); bReal.Click += (s, e) => { _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", "").Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); };
-                var bLe = MakeChipBtn("\U0001F38A TEST L\u1EC4", Color.Rgb(239, 246, 255), Color.Rgb(29, 78, 216)); bLe.Click += (s, e) => { string[] evs = { "SN_TOMK", "TET_AM", "NOEL", "TRUNG_THU", "HALLOWEEN", "QUOC_KHANH", "LE_30_4", "GIO_AM_LICH" }; _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", evs[new Random().Next(evs.Length)]).Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); };
-                var bDate = MakeChipBtn("\U0001F4C5 CH\u1ECCN NG\u00C0Y", Color.Rgb(236, 253, 245), Color.Rgb(5, 150, 105));
-                bDate.Click += (s, e) => { var d = DateTime.Now; new DatePickerDialog(this, (sender, args) => { var picked = new DateTime(args.Year, args.Month + 1, args.DayOfMonth, d.Hour, d.Minute, 0); var stP = QuanGiaData.ResolveState(this, picked, 80, false); _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", stP.Category.StartsWith("SLOT_") ? "" : stP.Category).Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); }, d.Year, d.Month - 1, d.Day).Show(); };
-                topBtns.AddView(bReal); topBtns.AddView(bLe); topBtns.AddView(bDate); card.AddView(topBtns);
-                for (int i = 0; i < QuanGiaData.Slots.Count; i++)
-                {
-                    int idx = i; var sl = QuanGiaData.Slots[i];
-                    var b = MakeChipBtn($"\u23F0 {sl.Hour:00}:{sl.Minute:00} \u2014 {sl.Title}", Color.Rgb(248, 250, 252), Color.Rgb(30, 41, 59));
-                    b.Click += (s, e) => { _prefs.Edit().PutString("test_event", "").PutInt("test_slot", idx).Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); };
-                    card.AddView(b);
-                }
-                _contentBox.AddView(card);
+                int curSlot = _prefs.GetInt("test_slot", -1); string curEv = _prefs.GetString("test_event", ""); var barCard = MakeWhiteCard();
+                AddCenteredText(barCard, curSlot >= 0 ? $"\U0001F7E1 M\u00F4 ph\u1ECFng gi\u1EDD: {QuanGiaData.Slots[curSlot].Hour:00}:{QuanGiaData.Slots[curSlot].Minute:00}" : (!string.IsNullOrEmpty(curEv) ? $"\U0001F7E1 M\u00F4 ph\u1ECFng l\u1EC5: {curEv}" : "\U0001F7E2 \u0110ang ch\u1EA1y th\u1EDDi gian th\u1EF1c"), 13.5f, curSlot >= 0 || !string.IsNullOrEmpty(curEv) ? Color.Rgb(180, 83, 9) : Color.Rgb(5, 150, 105), true);
+                var quickRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+                var bReal = MakeChipBtn("\U0001F504 V\u1EC1 gi\u1EDD th\u1EADt", Color.Rgb(254, 242, 242), Color.Rgb(220, 38, 38)); bReal.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = 6 }; bReal.Click += (s, e) => { _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", "").Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); };
+                var bDate = MakeChipBtn("\U0001F4C5 Ch\u1ECDn ng\u00E0y b\u1EA5t k\u1EF3", Color.Rgb(236, 253, 245), Color.Rgb(5, 150, 105)); bDate.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = 6 }; bDate.Click += (s, e) => { var d = DateTime.Now; new DatePickerDialog(this, (sender, args) => { var picked = new DateTime(args.Year, args.Month + 1, args.DayOfMonth, d.Hour, d.Minute, 0); var stP = QuanGiaData.ResolveState(this, picked, 80, false); _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", stP.Category.StartsWith("SLOT_") ? "" : stP.Category).Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); }, d.Year, d.Month - 1, d.Day).Show(); };
+                quickRow.AddView(bReal); quickRow.AddView(bDate); barCard.AddView(quickRow); _contentBox.AddView(barCard);
+                var slotCard = MakeWhiteCard(); AddCenteredText(slotCard, "\u23F0 21 M\u1ED0C GI\u1EDC SINH HO\u1EA0T", 14f, Color.Rgb(30, 64, 175), true);
+                for (int r = 0; r < QuanGiaData.Slots.Count; r += 3) { var gr = new LinearLayout(this) { Orientation = Orientation.Horizontal }; for (int c = 0; c < 3; c++) { int idx = r + c; if (idx >= QuanGiaData.Slots.Count) { gr.AddView(new View(this) { LayoutParameters = new LinearLayout.LayoutParams(0, 1, 1f) }); continue; } var sl = QuanGiaData.Slots[idx]; bool act = curSlot == idx; var b = MakeChipBtn($"{sl.Hour:00}:{sl.Minute:00}\n{sl.Title}", act ? Color.Rgb(37, 99, 235) : Color.Rgb(248, 250, 252), act ? Color.White : Color.Rgb(30, 41, 59)); b.SetTextSize(Android.Util.ComplexUnitType.Sp, 11f); b.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = 3, RightMargin = 3, TopMargin = 3, BottomMargin = 3 }; b.Click += (s, e) => { _prefs.Edit().PutString("test_event", "").PutInt("test_slot", idx).Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); }; gr.AddView(b); } slotCard.AddView(gr); }
+                _contentBox.AddView(slotCard);
+                var evCard = MakeWhiteCard(); AddCenteredText(evCard, "\U0001F38A NG\u00C0Y L\u1EC4 & S\u1EF0 KI\u1EC6N N\u0102M", 14f, Color.Rgb(180, 83, 9), true);
+                var evList = new (string code, string label)[] { ("TET_DUONG", "01/01 T\u1EBFt D\u01B0\u01A1ng"), ("SN_TOMK", "28/01 SN TomK"), ("ONG_TAO", "23 Ch\u1EA1p \u00D4ng T\u00E1o"), ("GIAO_THUA", "Giao Th\u1EEBa"), ("TET_AM", "T\u1EBFt Nguy\u00EAn \u0110\u00E1n"), ("VALENTINE", "14/02 Valentine"), ("THAY_THUOC", "27/02 Th\u1EA7y thu\u1ED1c"), ("LE_8_3", "08/03 Qu\u1ED1c t\u1EBF PN"), ("GIO_TO", "10/03 Gi\u1ED7 T\u1ED5"), ("LE_30_4", "30/04 Th\u1ED1ng nh\u1EA5t"), ("LE_1_5", "01/05 Lao \u0111\u1ED9ng"), ("QUOC_KHANH", "02/09 Qu\u1ED1c kh\u00E1nh"), ("TRUNG_THU", "15/08 Trung Thu"), ("LE_20_10", "20/10 Ph\u1EE5 n\u1EEF VN"), ("HALLOWEEN", "31/10 Halloween"), ("LE_20_11", "20/11 Nh\u00E0 gi\u00E1o"), ("NOEL", "25/12 Gi\u00E1ng sinh"), ("GIO_AM_LICH", "Ng\u00E0y Gi\u1ED7 \u00C2L") };
+                for (int r = 0; r < evList.Length; r += 3) { var gr = new LinearLayout(this) { Orientation = Orientation.Horizontal }; for (int c = 0; c < 3; c++) { int idx = r + c; if (idx >= evList.Length) { gr.AddView(new View(this) { LayoutParameters = new LinearLayout.LayoutParams(0, 1, 1f) }); continue; } var item = evList[idx]; bool act = curEv == item.code; var b = MakeChipBtn(item.label, act ? Color.Rgb(234, 88, 12) : Color.Rgb(255, 251, 235), act ? Color.White : Color.Rgb(120, 53, 15)); b.SetTextSize(Android.Util.ComplexUnitType.Sp, 11f); b.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = 3, RightMargin = 3, TopMargin = 3, BottomMargin = 3 }; b.Click += (s, e) => { _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", item.code).Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); }; gr.AddView(b); } evCard.AddView(gr); }
+                _contentBox.AddView(evCard);
             }
-
             else if (_settingsPage == 2)
             {
-                var card = MakeWhiteCard();
-                card.AddView(MakeActionPairRow());
-                AddColorPickerRow(card, "1. M\u00E0u N\u1EC1n Widget:", "bg_color", Color.White, new int[] { Color.White, -999999, Color.Rgb(15, 23, 42), Color.Rgb(209, 250, 229), Color.Rgb(219, 234, 254), Color.Rgb(254, 243, 199), Color.Rgb(252, 231, 243) });
-                AddColorPickerRow(card, "2. M\u00E0u Gi\u1EDD (HH:mm):", "col_clock", Color.Rgb(15, 23, 42), new int[] { Color.Rgb(15, 23, 42), Color.White, Color.Rgb(29, 78, 216), Color.Rgb(5, 150, 105), Color.Rgb(217, 119, 6), Color.Rgb(220, 38, 38) });
-                AddColorPickerRow(card, "3. M\u00E0u Gi\u00E2y (:ss):", "col_sec", Color.Rgb(220, 38, 38), new int[] { Color.Rgb(220, 38, 38), Color.Rgb(234, 88, 12), Color.Rgb(29, 78, 216), Color.Rgb(5, 150, 105), Color.Rgb(15, 23, 42), Color.White });
-                AddColorPickerRow(card, "4. M\u00E0u C\u00E2u Ch\u00E2m Ng\u00F4n:", "col_quote", Color.Rgb(30, 64, 175), new int[] { Color.Rgb(30, 64, 175), Color.Rgb(15, 23, 42), Color.White, Color.Rgb(5, 150, 105), Color.Rgb(180, 83, 9), Color.Rgb(190, 24, 93) });
-                AddColorPickerRow(card, "5. M\u00E0u Ng\u00E0y \u00C2m / D\u01B0\u01A1ng:", "col_date", Color.Rgb(15, 23, 42), new int[] { Color.Rgb(15, 23, 42), Color.White, Color.Rgb(30, 64, 175), Color.Rgb(185, 28, 28), Color.Rgb(4, 120, 87), Color.Rgb(180, 83, 9) });
-                AddSliderWithReset(card, "\u0110\u1ED9 trong su\u1ED1t n\u1EC1n:", _prefs.GetInt("bg_alpha", 175), 255, 175, v => _prefs.Edit().PutInt("bg_alpha", v).Apply());
-                AddSliderWithReset(card, "\u0110\u1ED9 bo g\u00F3c Widget:", (int)_prefs.GetFloat("bg_radius", 88f), 120, 88, v => _prefs.Edit().PutFloat("bg_radius", v).Apply());
-                AddSliderWithReset(card, "C\u1EE1 ch\u1EEF \u0110\u1ED3ng h\u1ED3 (22sp - 54sp):", (int)_prefs.GetFloat("clock_size", 38f) - 22, 32, 16, v => _prefs.Edit().PutFloat("clock_size", v + 22).Apply());
-                AddSliderWithReset(card, "C\u1EE1 ch\u1EEF Ch\u00E2m ng\u00F4n & Ng\u00E0y (11sp - 18sp):", (int)_prefs.GetFloat("sub_size", 13f) - 11, 7, 2, v => _prefs.Edit().PutFloat("sub_size", v + 11).Apply());
-                AddToggle(card, "Hi\u1EC3n th\u1ECB gi\u00E2y (:ss) tr\u00EAn \u0111\u1ED3ng h\u1ED3", "show_seconds", true);
-                card.AddView(MakeActionPairRow());
+                var card1 = MakeWhiteCard(); AddCenteredText(card1, "\U0001F3A8 TH\u1EBA 1: T\u00D9Y CH\u1EC8NH M\u1EB6T 1 (L\u1ECACH & \u0110\u1ED2NG H\u1ED2)", 14f, Color.Rgb(30, 64, 175), true);
+                AddColorPickerRow(card1, "1. M\u00E0u N\u1EC1n Widget:", "bg_color", Color.White, new int[] { Color.White, -999999, Color.Rgb(15, 23, 42), Color.Rgb(209, 250, 229), Color.Rgb(219, 234, 254), Color.Rgb(254, 243, 199), Color.Rgb(252, 231, 243) });
+                AddColorPickerRow(card1, "2. M\u00E0u & Font Gi\u1EDD (HH:mm):", "col_clock", Color.Rgb(15, 23, 42), new int[] { Color.Rgb(15, 23, 42), Color.White, Color.Rgb(29, 78, 216), Color.Rgb(5, 150, 105), Color.Rgb(217, 119, 6), Color.Rgb(220, 38, 38) }); AddFontPickerRow(card1, "font_clock");
+                AddColorPickerRow(card1, "3. M\u00E0u & Font Gi\u00E2y (:ss):", "col_sec", Color.Rgb(220, 38, 38), new int[] { Color.Rgb(220, 38, 38), Color.Rgb(234, 88, 12), Color.Rgb(29, 78, 216), Color.Rgb(5, 150, 105), Color.Rgb(15, 23, 42), Color.White }); AddFontPickerRow(card1, "font_sec");
+                AddColorPickerRow(card1, "4. M\u00E0u & Font C\u00E2u Ch\u00E2m Ng\u00F4n:", "col_quote", Color.Rgb(30, 64, 175), new int[] { Color.Rgb(30, 64, 175), Color.Rgb(15, 23, 42), Color.White, Color.Rgb(5, 150, 105), Color.Rgb(180, 83, 9), Color.Rgb(190, 24, 93) }); AddFontPickerRow(card1, "font_quote");
+                AddColorPickerRow(card1, "5. M\u00E0u & Font Ng\u00E0y \u00C2m / D\u01B0\u01A1ng:", "col_date", Color.Rgb(15, 23, 42), new int[] { Color.Rgb(15, 23, 42), Color.White, Color.Rgb(30, 64, 175), Color.Rgb(185, 28, 28), Color.Rgb(4, 120, 87), Color.Rgb(180, 83, 9) }); AddFontPickerRow(card1, "font_date");
+                AddSliderWithReset(card1, "\u0110\u1ED9 trong su\u1ED1t n\u1EC1n:", _prefs.GetInt("bg_alpha", 175), 255, 175, v => _prefs.Edit().PutInt("bg_alpha", v).Apply());
+                AddSliderWithReset(card1, "\u0110\u1ED9 bo g\u00F3c Widget:", (int)_prefs.GetFloat("bg_radius", 88f), 120, 88, v => _prefs.Edit().PutFloat("bg_radius", v).Apply());
+                AddSliderWithReset(card1, "C\u1EE1 ch\u1EEF \u0110\u1ED3ng h\u1ED3 (22sp - 54sp):", (int)_prefs.GetFloat("clock_size", 38f) - 22, 32, 16, v => _prefs.Edit().PutFloat("clock_size", v + 22).Apply());
+                AddSliderWithReset(card1, "C\u1EE1 ch\u1EEF Ch\u00E2m ng\u00F4n & Ng\u00E0y (11sp - 18sp):", (int)_prefs.GetFloat("sub_size", 13f) - 11, 7, 2, v => _prefs.Edit().PutFloat("sub_size", v + 11).Apply());
+                AddToggle(card1, "Hi\u1EC3n th\u1ECB gi\u00E2y (:ss) tr\u00EAn \u0111\u1ED3ng h\u1ED3", "show_seconds", true); _contentBox.AddView(card1);
+                var card2 = MakeWhiteCard(); AddCenteredText(card2, "\u2600\uFE0F TH\u1EBA 2: T\u00D9Y CH\u1EC8NH M\u1EB6T 2 (TH\u1EDCI TI\u1EBET & M\u1EB6T TR\u1EDCI)", 14f, Color.Rgb(180, 83, 9), true);
+                AddColorPickerRow(card2, "1. M\u00E0u & Font Th\u1EBB \u0110\u1ECBa \u0110i\u1EC3m / Th\u1EDDi Ti\u1EBFt:", "col_f2_alert", Color.Rgb(30, 41, 59), new int[] { Color.Rgb(30, 41, 59), Color.Rgb(15, 23, 42), Color.Rgb(29, 78, 216), Color.Rgb(5, 150, 105), Color.Rgb(180, 83, 9), Color.Rgb(185, 28, 28) }); AddFontPickerRow(card2, "font_f2_alert");
+                AddColorPickerRow(card2, "2. M\u00E0u & Font Gi\u1EDD M\u1EB7t Tr\u1EDDi (06:00 - 17:45):", "col_f2_sun", Color.Rgb(51, 65, 85), new int[] { Color.Rgb(51, 65, 85), Color.Rgb(15, 23, 42), Color.White, Color.Rgb(217, 119, 6), Color.Rgb(30, 64, 175), Color.Rgb(5, 150, 105) }); AddFontPickerRow(card2, "font_f2_sun");
+                card2.AddView(MakeActionPairRow());
                 var bPin = MakeChipBtn("\U0001F4CC Ghim Widget 4x2 ra m\u00E0n h\u00ECnh ch\u00EDnh", Color.Rgb(239, 246, 255), Color.Rgb(29, 78, 216));
                 bPin.Click += (s, e) => { if (Build.VERSION.SdkInt >= BuildVersionCodes.O) { var awm = AppWidgetManager.GetInstance(this); if (awm != null && awm.IsRequestPinAppWidgetSupported) awm.RequestPinAppWidget(new ComponentName(this, Java.Lang.Class.FromType(typeof(FridayWidgetProvider))), null, null); } };
-                card.AddView(bPin); _contentBox.AddView(card);
+                card2.AddView(bPin); _contentBox.AddView(card2);
             }
             else if (_settingsPage == 3)
             {

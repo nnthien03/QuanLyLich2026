@@ -256,7 +256,7 @@ namespace QuanLyLich
                         {
                             views.SetViewVisibility(Resource.Id.face_one, ViewStates.Gone);
                             views.SetViewVisibility(Resource.Id.face_two, ViewStates.Visible);
-                            var arcBmp = WeatherAndSunHelper.DrawSunArc(wInfo, now);
+                            var arcBmp = WeatherAndSunHelper.DrawSunArc(wInfo, now, prefs.GetInt("col_f2_sun", Color.Rgb(51, 65, 85)), prefs.GetInt("font_f2_sun", 0));
                             views.SetImageViewBitmap(Resource.Id.img_sun_arc, arcBmp);
 
                             var pillBmp = Bitmap.CreateBitmap(320, 76, Bitmap.Config.Argb8888);
@@ -274,7 +274,7 @@ namespace QuanLyLich
                             }
                             views.SetImageViewBitmap(Resource.Id.img_pill_bg, pillBmp);
                             views.SetTextViewText(Resource.Id.txt_weather_alert, wInfo.AlertText);
-                            views.SetTextColor(Resource.Id.txt_weather_alert, wInfo.Temp >= 34 ? Color.Rgb(185, 28, 28) : wInfo.Temp <= 21 ? Color.Rgb(3, 105, 161) : Color.Rgb(30, 41, 59));
+                            int defF2Col = prefs.GetInt("col_f2_alert", Color.Rgb(30, 41, 59)); views.SetTextColor(Resource.Id.txt_weather_alert, wInfo.Temp >= 34 ? Color.Rgb(185, 28, 28) : wInfo.Temp <= 21 ? Color.Rgb(3, 105, 161) : new Color(defF2Col));
 
                             string miniIc = wInfo.Code >= 51 ? "\U0001F327\uFE0F" : wInfo.Temp >= 34 ? "\U0001F525" : wInfo.Temp <= 21 ? "\u2744\uFE0F" : wInfo.Code >= 2 ? "\u26C5" : "\u2600\uFE0F";
                             views.SetTextViewText(Resource.Id.txt_weather_mini_icon, miniIc);

@@ -277,7 +277,7 @@ namespace QuanLyLich
             return bmp;
         }
 
-        public static Bitmap DrawSunArc(WeatherInfo w, DateTime now)
+        public static Bitmap DrawSunArc(WeatherInfo w, DateTime now, int textColorInt = 0, int fontId = 0)
         {
             int width = 340, height = 135;
             var bmp = Bitmap.CreateBitmap(width, height, Bitmap.Config.Argb8888);
@@ -292,8 +292,8 @@ namespace QuanLyLich
             arcPaint.SetPathEffect(new DashPathEffect(new float[] { 10, 8 }, 0));
             canvas.DrawArc(new RectF(46, 18, width - 46, height * 1.48f), 180, 180, false, arcPaint);
 
-            using var textPaint = new Paint(PaintFlags.AntiAlias) { Color = Color.Rgb(51, 65, 85), TextSize = 23f };
-            textPaint.SetTypeface(Typeface.DefaultBold);
+            using var textPaint = new Paint(PaintFlags.AntiAlias) { Color = textColorInt != 0 ? new Color(textColorInt) : Color.Rgb(51, 65, 85), TextSize = 23f };
+            textPaint.SetTypeface(MainActivity.ResolveFont(fontId));
             string leftLbl = isNight ? w.Sunset : w.Sunrise;
             string rightLbl = isNight ? w.Sunrise : w.Sunset;
             canvas.DrawText(leftLbl, 18, height - 6, textPaint);

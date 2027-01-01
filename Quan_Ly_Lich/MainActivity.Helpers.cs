@@ -8,40 +8,57 @@ namespace QuanLyLich
 {
     public partial class MainActivity
     {
+        public static Typeface ResolveFont(int id) => id switch
+        {
+            1 => Typeface.Create("sans-serif", TypefaceStyle.Bold),
+            2 => Typeface.Create("sans-serif-light", TypefaceStyle.Normal),
+            3 => Typeface.Create("serif", TypefaceStyle.Bold),
+            4 => Typeface.Create("monospace", TypefaceStyle.Bold),
+            _ => Typeface.DefaultBold
+        };
+
         private LinearLayout MakeActionPairRow()
         {
-            var wrap = new LinearLayout(this) { Orientation = Orientation.Vertical };
-            var lbl = new TextView(this) { Text = "\U0001F3A8 Ch\u1ECDn ki\u1EC3u giao di\u1EC7n M\u1EB7t 2 (Th\u1EDDi ti\u1EBFt):" };
-            lbl.SetTextSize(Android.Util.ComplexUnitType.Sp, 13.5f); lbl.SetTextColor(Color.Rgb(30, 41, 59)); lbl.SetTypeface(null, TypefaceStyle.Bold); lbl.SetPadding(0, 12, 0, 8);
-            wrap.AddView(lbl);
+            var row = new LinearLayout(this) { Orientation = Orientation.Horizontal }; row.SetPadding(0, 12, 0, 8);
+            var bApp = MakeChipBtn("\u2705 \u00C1p d\u1EE5ng cho t\u1EA5t c\u1EA3", Color.Rgb(236, 253, 245), Color.Rgb(5, 150, 105));
+            bApp.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = 8 };
+            bApp.Click += (s, e) => { FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); Toast.MakeText(this, "\u0110\u00E3 \u00E1p d\u1EE5ng cho c\u1EA3 2 m\u1EB7t!", ToastLength.Short)?.Show(); };
 
-            var stRow = new LinearLayout(this) { Orientation = Orientation.Horizontal }; stRow.SetPadding(0, 0, 0, 12);
-            int curSt = _prefs.GetInt("face2_style", 1);
-            string[] names = { "Ki\u1EC3u 1: Hi\u1EC7n \u0111\u1EA1i", "Ki\u1EC3u 2: V\u00F2m tr\u1EDDi", "Ki\u1EC3u 3: Bento" };
-            for (int idx = 1; idx <= 3; idx++)
-            {
-                int cap = idx; bool act = curSt == cap;
-                var b = MakeChipBtn(names[idx - 1], act ? Color.Rgb(37, 99, 235) : Color.Rgb(241, 245, 249), act ? Color.White : Color.Rgb(51, 65, 85));
-                b.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = idx < 3 ? 8 : 0 };
-                b.Click += (s, e) => { _prefs.Edit().PutInt("face2_style", cap).PutBoolean("show_face_two", true).Commit(); FridayWidgetProvider.RefreshAll(this, true); RenderScreen(); };
-                stRow.AddView(b);
-            }
-            wrap.AddView(stRow);
-
-            var row = new LinearLayout(this) { Orientation = Orientation.Horizontal }; row.SetPadding(0, 4, 0, 8);
-            var bApp = MakeChipBtn("\u2705 \u00C1p d\u1EE5ng t\u1EA5t c\u1EA3", Color.Rgb(236, 253, 245), Color.Rgb(5, 150, 105));
-            bApp.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = 6 };
-            bApp.Click += (s, e) => { FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); Toast.MakeText(this, "\u0110\u00E3 \u00E1p d\u1EE5ng!", ToastLength.Short)?.Show(); };
-
-            var bRst = MakeChipBtn("\u21BA Kh\u00F4i ph\u1EE5c to\u00E0n b\u1ED9", Color.Rgb(254, 242, 242), Color.Rgb(220, 38, 38));
-            bRst.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = 6 };
+            var bRst = MakeChipBtn("\u21BA Kh\u00F4i ph\u1EE5c", Color.Rgb(254, 242, 242), Color.Rgb(220, 38, 38));
+            bRst.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = 8 };
             bRst.Click += (s, e) => {
                 _prefs.Edit().PutInt("bg_color", Color.White).PutInt("bg_alpha", 175).PutFloat("bg_radius", 88f).PutFloat("clock_size", 38f).PutFloat("sub_size", 13f)
-                    .PutInt("col_clock", Color.Rgb(15, 23, 42)).PutInt("col_sec", Color.Rgb(220, 38, 38)).PutInt("col_quote", Color.Rgb(30, 64, 175)).PutInt("col_date", Color.Rgb(15, 23, 42)).PutBoolean("show_seconds", true).Apply();
+                    .PutInt("col_clock", Color.Rgb(15, 23, 42)).PutInt("col_sec", Color.Rgb(220, 38, 38)).PutInt("col_quote", Color.Rgb(30, 64, 175)).PutInt("col_date", Color.Rgb(15, 23, 42))
+                    .PutInt("col_f2_alert", Color.Rgb(30, 41, 59)).PutInt("col_f2_sun", Color.Rgb(51, 65, 85))
+                    .PutInt("font_clock", 0).PutInt("font_sec", 0).PutInt("font_quote", 0).PutInt("font_date", 0).PutInt("font_f2_alert", 0).PutInt("font_f2_sun", 0)
+                    .PutBoolean("show_seconds", true).Apply();
                 FridayWidgetProvider.RefreshAll(this, false); RenderScreen();
-                Toast.MakeText(this, "\u0110\u00E3 kh\u00F4i ph\u1EE5c!", ToastLength.Short)?.Show();
+                Toast.MakeText(this, "\u0110\u00E3 kh\u00F4i ph\u1EE5c m\u1EB7c \u0111\u1ECBnh!", ToastLength.Short)?.Show();
             };
-            row.AddView(bApp); row.AddView(bRst); wrap.AddView(row); return wrap;
+            row.AddView(bApp); row.AddView(bRst); return row;
+        }
+
+        private void AddFontPickerRow(ViewGroup p, string fontKey)
+        {
+            var row = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+            var inner = new LinearLayout(this) { Orientation = Orientation.Horizontal }; inner.SetPadding(0, 2, 0, 10);
+            int curF = _prefs.GetInt(fontKey, 0);
+            string[] fNames = { "H\u1EC7 th\u1ED1ng", "\u0110\u1EADm hi\u1EC7n \u0111\u1EA1i", "Thanh m\u1EA3nh", "C\u1ED5 \u0111i\u1EC3n Serif", "K\u1EF9 thu\u1EADt Mono" };
+            for (int i = 0; i < fNames.Length; i++)
+            {
+                int cap = i; bool act = curF == cap;
+                var chip = new TextView(this) { Text = fNames[i], Gravity = GravityFlags.Center };
+                chip.SetTextSize(Android.Util.ComplexUnitType.Sp, 11.5f);
+                chip.SetTypeface(ResolveFont(cap), act ? TypefaceStyle.Bold : TypefaceStyle.Normal);
+                chip.SetTextColor(act ? Color.White : Color.Rgb(51, 65, 85));
+                chip.SetPadding(20, 10, 20, 10);
+                var g = new GradientDrawable(); g.SetColor(act ? Color.Rgb(37, 99, 235) : Color.Rgb(241, 245, 249)); g.SetCornerRadius(16f);
+                chip.Background = g;
+                var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { RightMargin = 10 };
+                chip.Click += (s, e) => { _prefs.Edit().PutInt(fontKey, cap).Apply(); RenderScreen(); };
+                inner.AddView(chip, lp);
+            }
+            row.AddView(inner); p.AddView(row);
         }
 
         private void AddColorPickerRow(ViewGroup p, string title, string prefKey, int defCol, int[] palette)

@@ -237,5 +237,88 @@ namespace QuanLyLich
             d.Show();
             });
         }
+
+        public static (bool isRed, string title, string theme) GetDayHolidayInfo(DateTime dt, (int Day, int Month, int Year, bool IsLeap) lu)
+        {
+            if (lu.Month == 1 && lu.Day >= 1 && lu.Day <= 3) return (true, $"\U0001F33C M\u00D9NG {lu.Day} T\u1EBET NGUY\u00CAN \u0110\u00C1N", "TET");
+            if (lu.Month == 12 && lu.Day == 23) return (true, "\U0001F41F \u00D4NG C\u00D4NG \u00D4NG T\u00C1O", "TET");
+            if (lu.Month == 12 && lu.Day >= 29) return (true, "\U0001F386 \u0110\u00CAM GIAO TH\u1EEAA", "TET");
+            if (lu.Month == 8 && lu.Day == 15) return (true, "\U0001F315 T\u1EBET TRUNG THU (R\u1EB0M TH\u00C1NG 8)", "RAM");
+            if (lu.Month == 3 && lu.Day == 10) return (true, "\U0001F3DB GI\u1ED6 T\u1ED4 H\u00D9NG V\u01AF\u01A0NG (10/3 \u00C2L)", "LE_DO");
+            if (dt.Month == 1 && dt.Day == 1) return (true, "\U0001F386 T\u1EBET D\u01AF\u01A0NG L\u1ECACH (01/01)", "LE_DO");
+            if (dt.Month == 2 && dt.Day == 14) return (true, "\U0001F496 L\u1EC4 T\u00CCNH NH\u00C2N (14/02)", "HONG");
+            if (dt.Month == 2 && dt.Day == 27) return (true, "\U0001FA7A NG\u00C0Y TH\u1EA6Y THU\u1ED0C VI\u1EC6T NAM", "LE_DO");
+            if (dt.Month == 3 && dt.Day == 8) return (true, "\U0001F339 QU\u1ED0C T\u1EBE PH\u1EE4 N\u1EEE (08/03)", "HONG");
+            if (dt.Month == 4 && dt.Day == 30) return (true, "\U0001F1FB\U0001F1F3 GI\u1EA2I PH\u00D3NG MI\u1EC0N NAM (30/04)", "LE_DO");
+            if (dt.Month == 5 && dt.Day == 1) return (true, "\U0001F389 QU\u1ED0C T\u1EBE LAO \u0110\u1ED8NG (01/05)", "LE_DO");
+            if (dt.Month == 9 && dt.Day == 2) return (true, "\U0001F1FB\U0001F1F3 QU\u1ED0C KH\u00C1NH VI\u1EC6T NAM (02/09)", "LE_DO");
+            if (dt.Month == 10 && dt.Day == 20) return (true, "\U0001F490 NG\u00C0Y PH\u1EE4 N\u1EEE VI\u1EC6T NAM (20/10)", "HONG");
+            if (dt.Month == 11 && dt.Day == 20) return (true, "\U0001F393 NG\u00C0Y NH\u00C0 GI\u00C1O VI\u1EC6T NAM (20/11)", "HONG");
+            if (dt.Month == 12 && dt.Day == 25) return (true, "\U0001F384 L\u1EC4 GI\u00C1NG SINH (NOEL)", "NOEL");
+            if (lu.Day == 15) return (true, $"\U0001F315 NG\u00C0Y R\u1EB0M TH\u00C1NG {lu.Month}", "RAM");
+            if (lu.Day == 1) return (true, $"\U0001F311 M\u00D9NG 1 TH\u00C1NG {lu.Month} \u00C2M L\u1ECACH", "MUNG1");
+            return (dt.DayOfWeek == DayOfWeek.Sunday, "", "NORMAL");
+        }
+
+        private BitmapDrawable DrawBlocThemeBg(string theme)
+        {
+            int w = 640, h = 520;
+            var bmp = Bitmap.CreateBitmap(w, h, Bitmap.Config.Argb8888);
+            using var c = new Canvas(bmp);
+            int c1 = Color.White, c2 = Color.White;
+            if (theme == "TET") { c1 = Color.Rgb(255, 251, 235); c2 = Color.Rgb(254, 243, 199); }
+            else if (theme == "RAM") { c1 = Color.Rgb(238, 242, 255); c2 = Color.Rgb(224, 231, 255); }
+            else if (theme == "MUNG1") { c1 = Color.Rgb(255, 241, 242); c2 = Color.Rgb(254, 249, 195); }
+            else if (theme == "LE_DO") { c1 = Color.Rgb(254, 242, 242); c2 = Color.Rgb(254, 243, 199); }
+            else if (theme == "HONG") { c1 = Color.Rgb(253, 242, 248); c2 = Color.Rgb(252, 231, 243); }
+            else if (theme == "NOEL") { c1 = Color.Rgb(240, 253, 244); c2 = Color.Rgb(254, 242, 242); }
+            using var bgP = new Paint(PaintFlags.AntiAlias);
+            bgP.SetShader(new LinearGradient(0, 0, w, h, c1, c2, Shader.TileMode.Clamp));
+            c.DrawRoundRect(new RectF(0, 0, w, h), 32f, 32f, bgP);
+
+            void DrawMai(float fx, float fy, float r)
+            {
+                using var pet = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(165, 250, 204, 21) };
+                for (int i = 0; i < 5; i++) { double a = i * 2 * Math.PI / 5 - Math.PI / 2; c.DrawCircle(fx + (float)(r * Math.Cos(a)), fy + (float)(r * Math.Sin(a)), r * 0.62f, pet); }
+                using var mid = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(190, 220, 38, 38) }; c.DrawCircle(fx, fy, r * 0.32f, mid);
+            }
+            if (theme == "TET" || theme == "MUNG1")
+            {
+                using var br = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(90, 120, 53, 15), StrokeWidth = 5f };
+                c.DrawLine(0, 140, 145, 75, br); c.DrawLine(w, 160, w - 140, 90, br);
+                DrawMai(65, 110, 18f); DrawMai(135, 78, 15f); DrawMai(95, 155, 13f);
+                DrawMai(w - 75, 125, 18f); DrawMai(w - 135, 92, 14f);
+            }
+            else if (theme == "RAM")
+            {
+                using var halo = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(65, 250, 204, 21) }; c.DrawCircle(w - 95, 115, 58f, halo);
+                using var moon = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(170, 253, 224, 71) }; c.DrawCircle(w - 95, 115, 36f, moon);
+                using var cl = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(140, 255, 255, 255) };
+                c.DrawCircle(w - 130, 142, 18f, cl); c.DrawCircle(w - 108, 145, 22f, cl); c.DrawCircle(w - 82, 144, 17f, cl);
+                c.DrawCircle(85, 120, 16f, cl); c.DrawCircle(108, 122, 20f, cl);
+            }
+            else if (theme == "LE_DO")
+            {
+                using var star = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(110, 245, 158, 11), StrokeWidth = 3.5f };
+                foreach (var pt in new[] { (80f, 115f), (w - 85f, 120f) })
+                {
+                    for (int k = 0; k < 8; k++) { double a = k * Math.PI / 4; c.DrawLine(pt.Item1 + (float)(10 * Math.Cos(a)), pt.Item2 + (float)(10 * Math.Sin(a)), pt.Item1 + (float)(28 * Math.Cos(a)), pt.Item2 + (float)(28 * Math.Sin(a)), star); }
+                }
+            }
+            else if (theme == "HONG")
+            {
+                using var pk = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(110, 244, 114, 182) };
+                c.DrawCircle(78, 115, 16f, pk); c.DrawCircle(108, 142, 12f, pk); c.DrawCircle(w - 80, 118, 16f, pk); c.DrawCircle(w - 112, 145, 12f, pk);
+            }
+            else if (theme == "NOEL")
+            {
+                using var sn = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(160, 147, 197, 253), StrokeWidth = 3f };
+                foreach (var pt in new[] { (82f, 118f), (w - 84f, 122f) })
+                {
+                    for (int k = 0; k < 6; k++) { double a = k * Math.PI / 3; c.DrawLine(pt.Item1 - (float)(20 * Math.Cos(a)), pt.Item2 - (float)(20 * Math.Sin(a)), pt.Item1 + (float)(20 * Math.Cos(a)), pt.Item2 + (float)(20 * Math.Sin(a)), sn); }
+                }
+            }
+            return new BitmapDrawable(Resources, bmp);
+        }
     }
 }

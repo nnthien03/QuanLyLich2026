@@ -164,25 +164,30 @@ namespace QuanLyLich
         {
             var sel = _selectedDate; var lunar = LunarCalendarHelper.SolarToLunar(sel);
             string[] thu = { "CH\u1EE6 NH\u1EACT", "TH\u1EE8 HAI", "TH\u1EE8 BA", "TH\u1EE8 T\u01AF", "TH\u1EE8 N\u0102M", "TH\u1EE8 S\u00C1U", "TH\u1EE8 B\u1EA2Y" };
+            var hol = GetDayHolidayInfo(sel, lunar);
             var blocCard = MakeWhiteCard(); blocCard.SetPadding(0, 0, 0, 24);
+            if (hol.theme != "NORMAL") blocCard.Background = DrawBlocThemeBg(hol.theme);
             var topStrip = new LinearLayout(this) { Orientation = Orientation.Horizontal }; topStrip.SetPadding(28, 18, 28, 18);
-            var gdTop = new GradientDrawable(GradientDrawable.Orientation.LeftRight, new int[] { Color.Rgb(30, 64, 175), Color.Rgb(37, 99, 235) });
+            int[] stripCols = hol.theme == "RAM" ? new int[] { Color.Rgb(49, 46, 129), Color.Rgb(79, 70, 229) } : (hol.isRed ? new int[] { Color.Rgb(185, 28, 28), Color.Rgb(220, 38, 38) } : new int[] { Color.Rgb(30, 64, 175), Color.Rgb(37, 99, 235) });
+            var gdTop = new GradientDrawable(GradientDrawable.Orientation.LeftRight, stripCols);
             gdTop.SetCornerRadii(new float[] { 30f, 30f, 30f, 30f, 0f, 0f, 0f, 0f }); topStrip.Background = gdTop;
             var tvMth = new TextView(this) { Text = $"TH\u00C1NG {sel.Month} / {sel.Year}", LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) };
             tvMth.SetTextSize(Android.Util.ComplexUnitType.Sp, 15f); tvMth.SetTextColor(Color.White); tvMth.SetTypeface(null, TypefaceStyle.Bold);
-            string tagTxt = (lunar.Day == 15) ? "\U0001F315 NG\u00C0Y R\u1EB0M" : (lunar.Day == 1 ? "\U0001F311 M\u00D9NG 1" : (sel.Date == DateTime.Now.Date ? "\u2728 H\u00D4M NAY" : "L\u1ECACH V\u1EA0N NI\u00CAN"));
+            string tagTxt = !string.IsNullOrEmpty(hol.title) ? (lunar.Day == 15 ? "\U0001F315 NG\u00C0Y R\u1EB0M" : (lunar.Day == 1 ? "\U0001F311 M\u00D9NG 1" : "\U0001F38A NG\u00C0Y L\u1EC4")) : (sel.Date == DateTime.Now.Date ? "\u2728 H\u00D4M NAY" : "L\u1ECACH V\u1EA0N NI\u00CAN");
             var tvTag = new TextView(this) { Text = tagTxt }; tvTag.SetTextSize(Android.Util.ComplexUnitType.Sp, 13f); tvTag.SetTextColor(Color.Rgb(253, 224, 71)); tvTag.SetTypeface(null, TypefaceStyle.Bold);
             topStrip.AddView(tvMth); topStrip.AddView(tvTag); blocCard.AddView(topStrip);
 
             var bodyBloc = new LinearLayout(this) { Orientation = Orientation.Vertical }; bodyBloc.SetPadding(24, 16, 24, 0);
-            AddCenteredText(bodyBloc, thu[(int)sel.DayOfWeek], 15.5f, sel.DayOfWeek == DayOfWeek.Sunday ? Color.Rgb(220, 38, 38) : Color.Rgb(29, 78, 216), true);
+            AddCenteredText(bodyBloc, thu[(int)sel.DayOfWeek], 15.5f, hol.isRed ? Color.Rgb(220, 38, 38) : Color.Rgb(29, 78, 216), true);
 
             var dayRow = new LinearLayout(this) { Orientation = Orientation.Horizontal }; dayRow.SetGravity(GravityFlags.Center);
-            var tvDecL = new TextView(this) { Text = "\u2740" }; tvDecL.SetTextSize(Android.Util.ComplexUnitType.Sp, 22); tvDecL.SetTextColor(Color.Rgb(147, 197, 253)); tvDecL.SetPadding(0, 0, 24, 0);
+            Color decCol = hol.isRed ? Color.Rgb(245, 158, 11) : Color.Rgb(147, 197, 253);
+            var tvDecL = new TextView(this) { Text = hol.theme == "RAM" ? "\U0001F315" : "\u2740" }; tvDecL.SetTextSize(Android.Util.ComplexUnitType.Sp, 22); tvDecL.SetTextColor(decCol); tvDecL.SetPadding(0, 0, 24, 0);
             var tvDay = new TextView(this) { Text = sel.Day.ToString(), Gravity = GravityFlags.Center };
-            tvDay.SetTextSize(Android.Util.ComplexUnitType.Sp, 84); tvDay.SetTextColor(sel.DayOfWeek == DayOfWeek.Sunday ? Color.Rgb(220, 38, 38) : Color.Rgb(15, 23, 42)); tvDay.SetTypeface(null, TypefaceStyle.Bold);
-            var tvDecR = new TextView(this) { Text = "\u2740" }; tvDecR.SetTextSize(Android.Util.ComplexUnitType.Sp, 22); tvDecR.SetTextColor(Color.Rgb(147, 197, 253)); tvDecR.SetPadding(24, 0, 0, 0);
+            tvDay.SetTextSize(Android.Util.ComplexUnitType.Sp, 84); tvDay.SetTextColor(hol.isRed ? Color.Rgb(220, 38, 38) : Color.Rgb(15, 23, 42)); tvDay.SetTypeface(null, TypefaceStyle.Bold);
+            var tvDecR = new TextView(this) { Text = hol.theme == "RAM" ? "\U0001F315" : "\u2740" }; tvDecR.SetTextSize(Android.Util.ComplexUnitType.Sp, 22); tvDecR.SetTextColor(decCol); tvDecR.SetPadding(24, 0, 0, 0);
             dayRow.AddView(tvDecL); dayRow.AddView(tvDay); dayRow.AddView(tvDecR); bodyBloc.AddView(dayRow);
+            if (!string.IsNullOrEmpty(hol.title)) AddPillBadge(bodyBloc, hol.title, hol.theme == "RAM" ? Color.Rgb(224, 231, 255) : Color.Rgb(254, 226, 226), hol.theme == "RAM" ? Color.Rgb(67, 56, 202) : Color.Rgb(185, 28, 28));
 
             var infoSplit = new LinearLayout(this) { Orientation = Orientation.Horizontal }; infoSplit.SetPadding(0, 10, 0, 10);
             var gdSplit = new GradientDrawable(); gdSplit.SetColor(Color.Rgb(248, 250, 252)); gdSplit.SetCornerRadius(22f); gdSplit.SetStroke(2, Color.Rgb(226, 232, 240));
@@ -226,7 +231,8 @@ namespace QuanLyLich
                     {
                         var dt = new DateTime(sel.Year, sel.Month, dNum); var lu = LunarCalendarHelper.SolarToLunar(dt); bool isSel = dt.Date == sel.Date;
                         if (isSel) { var bg = new GradientDrawable(); bg.SetColor(Color.Rgb(29, 78, 216)); bg.SetCornerRadius(20f); cell.Background = bg; }
-                        var t1 = new TextView(this) { Text = dNum.ToString(), Gravity = GravityFlags.Center }; t1.SetTextSize(Android.Util.ComplexUnitType.Sp, 15.5f); t1.SetTextColor(isSel ? Color.White : Color.Rgb(30, 41, 59)); t1.SetTypeface(null, TypefaceStyle.Bold);
+                        var hDay = GetDayHolidayInfo(dt, lu);
+                        var t1 = new TextView(this) { Text = dNum.ToString(), Gravity = GravityFlags.Center }; t1.SetTextSize(Android.Util.ComplexUnitType.Sp, 15.5f); t1.SetTextColor(isSel ? Color.White : (hDay.isRed ? Color.Rgb(220, 38, 38) : Color.Rgb(30, 41, 59))); t1.SetTypeface(null, TypefaceStyle.Bold);
                         var t2 = new TextView(this) { Text = lu.Day == 1 ? $"1/{lu.Month}" : lu.Day.ToString(), Gravity = GravityFlags.Center }; t2.SetTextSize(Android.Util.ComplexUnitType.Sp, 11.5f); t2.SetTextColor(isSel ? Color.Rgb(219, 234, 254) : (lu.Day == 1 || lu.Day == 15 ? Color.Rgb(220, 38, 38) : Color.Rgb(148, 163, 184)));
                         cell.AddView(t1); cell.AddView(t2); cell.Click += (s, e) => { _selectedDate = dt; RenderScreen(); };
                     }

@@ -28,7 +28,7 @@ namespace QuanLyLich
 
         protected override void OnCreate(Bundle savedInstanceState)
         {
-            base.OnCreate(savedInstanceState);
+            base.OnCreate(savedInstanceState); if (Build.VERSION.SdkInt >= BuildVersionCodes.Tiramisu) OnBackInvokedDispatcher.RegisterOnBackInvokedCallback(0, new ModernBackCallback(OnBackPressed));
             ChibiBitmapHelper.ClearCache();
             _prefs = GetSharedPreferences("QuanGiaPrefs", FileCreationMode.Private);
             if (Build.VERSION.SdkInt >= BuildVersionCodes.Lollipop)
@@ -356,6 +356,33 @@ namespace QuanLyLich
                 bPin.Click += (s, e) => { if (Build.VERSION.SdkInt >= BuildVersionCodes.O) { var awm = AppWidgetManager.GetInstance(this); if (awm != null && awm.IsRequestPinAppWidgetSupported) awm.RequestPinAppWidget(new ComponentName(this, Java.Lang.Class.FromType(typeof(FridayWidgetProvider))), null, null); } };
                 card2.AddView(bPin); _contentBox.AddView(card2);
             }
+            if (_settingsPage > 0) { var btnBack = MakeChipBtn("\u2190 Quay l\u1EA1i 5 m\u1EE5c Ti\u1EC7n \u00CDch & C\u00E0i \u0110\u1EB7t", Color.Rgb(226, 232, 240), Color.Rgb(15, 23, 42)); btnBack.Click += (s, e) => { _settingsPage = 0; _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", "").Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); }; _pinnedTopBox.AddView(btnBack); }
+            if (_settingsPage == 0)
+            {
+                var menuCard = MakeWhiteCard();
+                AddMenuRow(menuCard, "1. \U0001F441 Ki\u1EC3m tra & M\u00F4 ph\u1ECFng Widget", "Test nhanh 21 m\u1ED1c gi\u1EDD, 19 ng\u00E0y l\u1EC5 & ch\u1ECDn ng\u00E0y b\u1EA5t k\u1EF3", () => { _settingsPage = 1; RenderScreen(); });
+                AddMenuRow(menuCard, "2. \U0001F3A8 Giao di\u1EC7n Widget & Ghim m\u00E0n h\u00ECnh", "Ch\u1EC9nh m\u00E0u & font M\u1EB7t 1, M\u1EB7t 2 & ghim 4x2", () => { _settingsPage = 2; RenderScreen(); });
+                AddMenuRow(menuCard, "3. \U0001F50A Th\u00F4ng b\u00E1o & Gi\u1ECDng n\u00F3i Ti\u1EBFng Vi\u1EC7t", "Gi\u1ECDng \u0111\u1ECDc TTS, ngh\u1EC9 Ch\u1EE7 Nh\u1EADt & tai nghe", () => { _settingsPage = 3; RenderScreen(); });
+                AddMenuRow(menuCard, "4. \U0001F4E6 S\u1ED5 Gi\u1ED7 \u00C2m L\u1ECBch & H\u1ED9p Th\u1EDDi Gian", "L\u01B0u ng\u00E0y gi\u1ED7/sinh nh\u1EADt \u00C2L & S\u1ED5 l\u01B0u ni\u1EC7m", () => { _settingsPage = 4; RenderScreen(); });
+                AddMenuRow(menuCard, "5. \u2139 Th\u00F4ng tin \u1EE9ng d\u1EE5ng & B\u1EA3n quy\u1EC1n", "Phi\u00EAn b\u1EA3n, ng\u00E0y c\u00E0i \u0111\u1EB7t & b\u1EA3n quy\u1EC1n TomK", () => { _settingsPage = 5; RenderScreen(); });
+                _contentBox.AddView(menuCard);
+            }
+            else if (_settingsPage == 1)
+            {
+                int curSlot = _prefs.GetInt("test_slot", -1); string curEv = _prefs.GetString("test_event", ""); var barCard = MakeWhiteCard();
+                AddCenteredText(barCard, curSlot >= 0 ? $"\U0001F7E1 M\u00F4 ph\u1ECFng gi\u1EDD: {QuanGiaData.Slots[curSlot].Hour:00}:{QuanGiaData.Slots[curSlot].Minute:00}" : (!string.IsNullOrEmpty(curEv) ? $"\U0001F7E1 M\u00F4 ph\u1ECFng l\u1EC5: {curEv}" : "\U0001F7E2 \u0110ang ch\u1EA1y th\u1EDDi gian th\u1EF1c"), 13.5f, curSlot >= 0 || !string.IsNullOrEmpty(curEv) ? Color.Rgb(180, 83, 9) : Color.Rgb(5, 150, 105), true);
+                var quickRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+                var bReal = MakeChipBtn("\U0001F504 V\u1EC1 gi\u1EDD th\u1EADt", Color.Rgb(254, 242, 242), Color.Rgb(220, 38, 38)); bReal.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = 6 }; bReal.Click += (s, e) => { _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", "").Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); };
+                var bDate = MakeChipBtn("\U0001F4C5 Ch\u1ECDn ng\u00E0y b\u1EA5t k\u1EF3", Color.Rgb(236, 253, 245), Color.Rgb(5, 150, 105)); bDate.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = 6 }; bDate.Click += (s, e) => { var d = DateTime.Now; new DatePickerDialog(this, (sender, args) => { var picked = new DateTime(args.Year, args.Month + 1, args.DayOfMonth, d.Hour, d.Minute, 0); var stP = QuanGiaData.ResolveState(this, picked, 80, false); _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", stP.Category.StartsWith("SLOT_") ? "" : stP.Category).Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); }, d.Year, d.Month - 1, d.Day).Show(); };
+                quickRow.AddView(bReal); quickRow.AddView(bDate); barCard.AddView(quickRow); _contentBox.AddView(barCard);
+                var slotCard = MakeWhiteCard(); AddCenteredText(slotCard, "\u23F0 21 M\u1ED0C GI\u1EDC SINH HO\u1EA0T", 14f, Color.Rgb(30, 64, 175), true);
+                for (int r = 0; r < QuanGiaData.Slots.Count; r += 3) { var gr = new LinearLayout(this) { Orientation = Orientation.Horizontal }; for (int c = 0; c < 3; c++) { int idx = r + c; if (idx >= QuanGiaData.Slots.Count) { gr.AddView(new View(this) { LayoutParameters = new LinearLayout.LayoutParams(0, 1, 1f) }); continue; } var sl = QuanGiaData.Slots[idx]; bool act = curSlot == idx; var b = MakeChipBtn($"{sl.Hour:00}:{sl.Minute:00}\n{sl.Title}", act ? Color.Rgb(37, 99, 235) : Color.Rgb(248, 250, 252), act ? Color.White : Color.Rgb(30, 41, 59)); b.SetTextSize(Android.Util.ComplexUnitType.Sp, 11f); b.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = 3, RightMargin = 3, TopMargin = 3, BottomMargin = 3 }; b.Click += (s, e) => { _prefs.Edit().PutString("test_event", "").PutInt("test_slot", idx).Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); }; gr.AddView(b); } slotCard.AddView(gr); }
+                _contentBox.AddView(slotCard);
+                var evCard = MakeWhiteCard(); AddCenteredText(evCard, "\U0001F38A NG\u00C0Y L\u1EC4 & S\u1EF0 KI\u1EC6N N\u0102M", 14f, Color.Rgb(180, 83, 9), true);
+                var evList = new (string code, string label)[] { ("TET_DUONG", "01/01 T\u1EBFt D\u01B0\u01A1ng"), ("SN_TOMK", "28/01 SN TomK"), ("ONG_TAO", "23 Ch\u1EA1p \u00D4ng T\u00E1o"), ("GIAO_THUA", "Giao Th\u1EEBa"), ("TET_AM", "T\u1EBFt Nguy\u00EAn \u0110\u00E1n"), ("VALENTINE", "14/02 Valentine"), ("THAY_THUOC", "27/02 Th\u1EA7y thu\u1ED1c"), ("LE_8_3", "08/03 Qu\u1ED1c t\u1EBF PN"), ("GIO_TO", "10/03 Gi\u1ED7 T\u1ED5"), ("LE_30_4", "30/04 Th\u1ED1ng nh\u1EA5t"), ("LE_1_5", "01/05 Lao \u0111\u1ED9ng"), ("QUOC_KHANH", "02/09 Qu\u1ED1c kh\u00E1nh"), ("TRUNG_THU", "15/08 Trung Thu"), ("LE_20_10", "20/10 Ph\u1EE5 n\u1EEF VN"), ("HALLOWEEN", "31/10 Halloween"), ("LE_20_11", "20/11 Nh\u00E0 gi\u00E1o"), ("NOEL", "25/12 Gi\u00E1ng sinh"), ("GIO_AM_LICH", "Ng\u00E0y Gi\u1ED7 \u00C2L") };
+                for (int r = 0; r < evList.Length; r += 3) { var gr = new LinearLayout(this) { Orientation = Orientation.Horizontal }; for (int c = 0; c < 3; c++) { int idx = r + c; if (idx >= evList.Length) { gr.AddView(new View(this) { LayoutParameters = new LinearLayout.LayoutParams(0, 1, 1f) }); continue; } var item = evList[idx]; bool act = curEv == item.code; var b = MakeChipBtn(item.label, act ? Color.Rgb(234, 88, 12) : Color.Rgb(255, 251, 235), act ? Color.White : Color.Rgb(120, 53, 15)); b.SetTextSize(Android.Util.ComplexUnitType.Sp, 11f); b.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = 3, RightMargin = 3, TopMargin = 3, BottomMargin = 3 }; b.Click += (s, e) => { _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", item.code).Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); }; gr.AddView(b); } evCard.AddView(gr); }
+                _contentBox.AddView(evCard);
+            }
             else if (_settingsPage == 3)
             {
                 var card = MakeWhiteCard();
@@ -446,6 +473,7 @@ namespace QuanLyLich
         private void ShowAlert(string title, string msg) => new AlertDialog.Builder(this).SetTitle(title).SetMessage(msg).SetPositiveButton("\u0110\u00F3ng", (s, e) => { }).Show();
         private void PromptInput(string title, string hint, Action<string> onOk) { var et = new EditText(this) { Hint = hint }; new AlertDialog.Builder(this).SetTitle(title).SetView(et).SetPositiveButton("L\u01B0u", (s, e) => { if (!string.IsNullOrWhiteSpace(et.Text)) onOk(et.Text.Trim()); }).SetNegativeButton("H\u1EE7y", (s, e) => { }).Show(); }
 
+        private class ModernBackCallback : Java.Lang.Object, Android.Window.IOnBackInvokedCallback { readonly Action _a; public ModernBackCallback(Action a) => _a = a; public void OnBackInvoked() => _a(); }
         public override void OnBackPressed()
         {
             if (_currentTab == 2 && _settingsPage > 0) { _settingsPage = 0; RenderScreen(); return; }

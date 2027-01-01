@@ -1,5 +1,5 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="2dp">
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://android.com" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="2dp">
     <ImageView android:id="@+id/img_widget_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" />
     <ImageView android:id="@+id/img_particle_layer" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" />
     <LinearLayout android:id="@+id/face_one" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingLeft="14dp" android:paddingRight="14dp" android:paddingTop="8dp" android:paddingBottom="8dp">
@@ -14,21 +14,51 @@
             <TextView android:id="@+id/txt_date_lunar" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center" android:singleLine="true" android:text="Chủ Nhật, 27/12 • Âm 19/11" android:textColor="#0F172A" android:textSize="12sp" android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
-    <LinearLayout android:id="@+id/face_two" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingLeft="12dp" android:paddingRight="12dp" android:paddingTop="8dp" android:paddingBottom="8dp" android:visibility="gone">
-        <LinearLayout android:layout_width="1dp" android:layout_height="match_parent" android:layout_weight="1.15" android:gravity="center" android:orientation="vertical" android:paddingEnd="6dp">
-            <ImageView android:id="@+id/img_sun_arc" android:layout_width="match_parent" android:layout_height="1dp" android:layout_weight="1" android:scaleType="fitCenter" />
-            <FrameLayout android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginTop="4dp">
+
+    <!-- MẶT 2: KIỂU 1 - THẺ THỜI TIẾT HIỆN ĐẠI -->
+    <LinearLayout android:id="@+id/face_two" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingLeft="14dp" android:paddingRight="14dp" android:paddingTop="8dp" android:paddingBottom="8dp" android:visibility="gone">
+        <LinearLayout android:layout_width="1dp" android:layout_height="match_parent" android:layout_weight="1.2" android:gravity="center" android:orientation="vertical" android:paddingEnd="6dp">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <ImageView android:id="@+id/img_thermo_icon" android:layout_width="22dp" android:layout_height="34dp" android:scaleType="fitCenter" />
+                <TextView android:id="@+id/txt_temp_main" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:includeFontPadding="false" android:singleLine="true" android:text="28°C" android:textColor="#0F172A" android:textSize="30sp" android:textStyle="bold" />
+            </LinearLayout>
+            <FrameLayout android:layout_width="match_parent" android:layout_height="42dp" android:layout_marginTop="8dp">
                 <ImageView android:id="@+id/img_pill_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" />
-                <TextView android:id="@+id/txt_weather_alert" android:layout_width="match_parent" android:layout_height="match_parent" android:ellipsize="end" android:gravity="center" android:lineSpacingExtra="1dp" android:maxLines="2" android:paddingLeft="6dp" android:paddingRight="6dp" android:text="📍 Phú Thạnh&#10;28°C • Độ ẩm 70%" android:textColor="#1E293B" android:textSize="10.5sp" android:textStyle="bold" />
+                <TextView android:id="@+id/txt_weather_alert" android:layout_width="match_parent" android:layout_height="match_parent" android:ellipsize="end" android:gravity="center" android:maxLines="2" android:paddingLeft="8dp" android:paddingRight="8dp" android:text="📍 Phú Thạnh • 28°C (Mát)" android:textColor="#1E293B" android:textSize="11.5sp" android:textStyle="bold" />
             </FrameLayout>
         </LinearLayout>
-        <TextView android:layout_width="1dp" android:layout_height="match_parent" android:layout_marginTop="12dp" android:layout_marginBottom="12dp" android:background="#3364748B" />
-        <LinearLayout android:layout_width="1dp" android:layout_height="match_parent" android:layout_weight="1.1" android:gravity="center" android:orientation="vertical" android:paddingStart="6dp">
-            <ImageView android:id="@+id/img_chibi_weather" android:layout_width="96dp" android:layout_height="96dp" android:scaleType="fitCenter" />
-            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:gravity="center_vertical" android:orientation="horizontal">
-                <ImageView android:id="@+id/img_thermo_icon" android:layout_width="20dp" android:layout_height="30dp" android:scaleType="fitCenter" />
-                <TextView android:id="@+id/txt_temp_main" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="4dp" android:includeFontPadding="false" android:singleLine="true" android:text="28°C" android:textColor="#0F172A" android:textSize="19sp" android:textStyle="bold" />
+        <LinearLayout android:layout_width="1dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical" android:paddingStart="4dp">
+            <ImageView android:id="@+id/img_chibi_weather" android:layout_width="82dp" android:layout_height="82dp" android:scaleType="fitCenter" />
+            <ImageView android:id="@+id/img_sun_arc" android:layout_width="match_parent" android:layout_height="36dp" android:layout_marginTop="2dp" android:scaleType="fitCenter" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- MẶT 2: KIỂU 2 - VÒM TRỜI TOÀN CẢNH -->
+    <LinearLayout android:id="@+id/face_two_s2" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:paddingLeft="12dp" android:paddingRight="12dp" android:paddingTop="6dp" android:paddingBottom="6dp" android:visibility="gone">
+        <ImageView android:id="@+id/img_sun_arc_s2" android:layout_width="match_parent" android:layout_height="54dp" android:scaleType="fitCenter" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="1dp" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal">
+            <ImageView android:id="@+id/img_chibi_weather_s2" android:layout_width="76dp" android:layout_height="76dp" android:scaleType="fitCenter" />
+            <LinearLayout android:layout_width="1dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical" android:paddingStart="6dp" android:paddingEnd="6dp">
+                <TextView android:id="@+id/txt_weather_alert_s2" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:gravity="center" android:maxLines="2" android:text="📍 Phú Thạnh • 28°C (Mát)" android:textColor="#1E293B" android:textSize="11.5sp" android:textStyle="bold" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:orientation="horizontal">
+                <ImageView android:id="@+id/img_thermo_icon_s2" android:layout_width="18dp" android:layout_height="28dp" android:scaleType="fitCenter" />
+                <TextView android:id="@+id/txt_temp_main_s2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="4dp" android:singleLine="true" android:text="28°C" android:textColor="#0F172A" android:textSize="20sp" android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
-</FrameLayout>
+
+    <!-- MẶT 2: KIỂU 3 - BẢNG ĐIỀU KHIỂN BENTO 3 CỘT -->
+    <LinearLayout android:id="@+id/face_two_s3" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingLeft="10dp" android:paddingRight="10dp" android:paddingTop="8dp" android:paddingBottom="8dp" android:visibility="gone">
+        <LinearLayout android:layout_width="1dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+            <ImageView android:id="@+id/img_chibi_weather_s3" android:layout_width="86dp" android:layout_height="86dp" android:scaleType="fitCenter" />
+        </LinearLayout>
+        <TextView android:layout_width="1dp" android:layout_height="match_parent" android:layout_marginTop="14dp" android:layout_marginBottom="14dp" android:background="#3364748B" />
+        <LinearLayout android:layout_width="1dp" android:layout_height="match_parent" android:layout_weight="0.9" android:gravity="center" android:orientation="vertical">
+            <ImageView android:id="@+id/img_thermo_icon_s3" android:layout_width="22dp" android:layout_height="34dp" android:scaleType="fitCenter" />
+            <TextView android:id="@+id/txt_temp_main_s3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:singleLine="true" android:text="28°C" android:textColor="#0F172A" android:textSize="22sp" android:textStyle="bold" />
+        </LinearLayout>
+        <TextView android:layout_width="1dp" android:layout_height="match_parent" android:layout_marginTop="14dp" android:layout_marginBottom="14dp" android:background="#3364748B" />
+        <LinearLayout android:layout_width="1dp" android:layout_height="match_parent" android:layout_weight="1.2" android:gravity="center" android:orientation="vertical" android:paddingStart="4dp">
+            <ImageView android:id="@+id/img_sun_arc_s3" android:layout_width="match_parent" android:layout_height="56dp" android:scaleType="fitCenter" />
+

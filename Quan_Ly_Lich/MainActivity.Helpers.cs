@@ -10,7 +10,25 @@ namespace QuanLyLich
     {
         private LinearLayout MakeActionPairRow()
         {
-            var row = new LinearLayout(this) { Orientation = Orientation.Horizontal }; row.SetPadding(0, 8, 0, 8);
+            var wrap = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            var lbl = new TextView(this) { Text = "\U0001F3A8 Ch\u1ECDn ki\u1EC3u giao di\u1EC7n M\u1EB7t 2 (Th\u1EDDi ti\u1EBFt):" };
+            lbl.SetTextSize(Android.Util.ComplexUnitType.Sp, 13.5f); lbl.SetTextColor(Color.Rgb(30, 41, 59)); lbl.SetTypeface(null, TypefaceStyle.Bold); lbl.SetPadding(0, 12, 0, 8);
+            wrap.AddView(lbl);
+
+            var stRow = new LinearLayout(this) { Orientation = Orientation.Horizontal }; stRow.SetPadding(0, 0, 0, 12);
+            int curSt = _prefs.GetInt("face2_style", 1);
+            string[] names = { "Ki\u1EC3u 1: Hi\u1EC7n \u0111\u1EA1i", "Ki\u1EC3u 2: V\u00F2m tr\u1EDDi", "Ki\u1EC3u 3: Bento" };
+            for (int idx = 1; idx <= 3; idx++)
+            {
+                int cap = idx; bool act = curSt == cap;
+                var b = MakeChipBtn(names[idx - 1], act ? Color.Rgb(37, 99, 235) : Color.Rgb(241, 245, 249), act ? Color.White : Color.Rgb(51, 65, 85));
+                b.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = idx < 3 ? 8 : 0 };
+                b.Click += (s, e) => { _prefs.Edit().PutInt("face2_style", cap).PutBoolean("show_face_two", true).Commit(); FridayWidgetProvider.RefreshAll(this, true); RenderScreen(); };
+                stRow.AddView(b);
+            }
+            wrap.AddView(stRow);
+
+            var row = new LinearLayout(this) { Orientation = Orientation.Horizontal }; row.SetPadding(0, 4, 0, 8);
             var bApp = MakeChipBtn("\u2705 \u00C1p d\u1EE5ng t\u1EA5t c\u1EA3", Color.Rgb(236, 253, 245), Color.Rgb(5, 150, 105));
             bApp.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = 6 };
             bApp.Click += (s, e) => { FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); Toast.MakeText(this, "\u0110\u00E3 \u00E1p d\u1EE5ng!", ToastLength.Short)?.Show(); };
@@ -23,7 +41,7 @@ namespace QuanLyLich
                 FridayWidgetProvider.RefreshAll(this, false); RenderScreen();
                 Toast.MakeText(this, "\u0110\u00E3 kh\u00F4i ph\u1EE5c!", ToastLength.Short)?.Show();
             };
-            row.AddView(bApp); row.AddView(bRst); return row;
+            row.AddView(bApp); row.AddView(bRst); wrap.AddView(row); return wrap;
         }
 
         private void AddColorPickerRow(ViewGroup p, string title, string prefKey, int defCol, int[] palette)

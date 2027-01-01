@@ -155,8 +155,8 @@ namespace QuanLyLich
                             if (lv >= 0 && sc > 0) pct = (lv * 100) / sc;
                             int plugged = bIntent.GetIntExtra(BatteryManager.ExtraPlugged, 0);
                             int status = bIntent.GetIntExtra(BatteryManager.ExtraStatus, -1);
-                            charging = plugged != 0 || status == (int)BatteryStatus.Charging || status == (int)BatteryStatus.Full;
-                            if (charging && status == (int)BatteryStatus.Full && pct < 100) pct = 100;
+                            charging = plugged != 0 || status == (int)Android.OS.BatteryStatus.Charging || status == (int)Android.OS.BatteryStatus.Full;
+                            if (charging && status == (int)Android.OS.BatteryStatus.Full && pct < 100) pct = 100;
                         }
                     }
                     catch { }

@@ -253,6 +253,7 @@ namespace QuanLyLich
             if (dt.Month == 5 && dt.Day == 1) return (true, "\U0001F389 QU\u1ED0C T\u1EBE LAO \u0110\u1ED8NG (01/05)", "LE_DO");
             if (dt.Month == 9 && dt.Day == 2) return (true, "\U0001F1FB\U0001F1F3 QU\u1ED0C KH\u00C1NH VI\u1EC6T NAM (02/09)", "LE_DO");
             if (dt.Month == 10 && dt.Day == 20) return (true, "\U0001F490 NG\u00C0Y PH\u1EE4 N\u1EEE VI\u1EC6T NAM (20/10)", "HONG");
+            if (dt.Month == 11 && dt.Day == 24) return (true, "\U0001F3EE NG\u00C0Y V\u0102N H\u00D3A VI\u1EC6T NAM (24/11)", "LE_DO");
             if (dt.Month == 11 && dt.Day == 20) return (true, "\U0001F393 NG\u00C0Y NH\u00C0 GI\u00C1O VI\u1EC6T NAM (20/11)", "HONG");
             if (dt.Month == 12 && dt.Day == 25) return (true, "\U0001F384 L\u1EC4 GI\u00C1NG SINH (NOEL)", "NOEL");
             if (lu.Day == 15) return (true, $"\U0001F315 NG\u00C0Y R\u1EB0M TH\u00C1NG {lu.Month}", "RAM");

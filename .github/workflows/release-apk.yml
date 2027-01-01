@@ -19,7 +19,7 @@ jobs:
           dotnet-quality: 'preview'
       - name: Install Android Workload
         run: dotnet workload install android
-      - name: Sync Version, Build & Sign APK
+      - name: Sync Version & Build Signed APK
         working-directory: Quan_Ly_Lich
         run: |
           VER=$((47 + ${{ github.run_number }}))
@@ -28,14 +28,9 @@ jobs:
           DISP="${MAJ}.${MIN}"
           sed -i "s|<ApplicationVersion>[0-9]*</ApplicationVersion>|<ApplicationVersion>${VER}</ApplicationVersion>|g" QuanLyLich.csproj
           sed -i "s|<ApplicationDisplayVersion>[0-9.]*</ApplicationDisplayVersion>|<ApplicationDisplayVersion>${DISP}</ApplicationDisplayVersion>|g" QuanLyLich.csproj
-          dotnet build -c Release -r android-arm64 -t:SignAndroidPackage -p:AutoPushInWorkflow=true
-          RAW_APK=$(find bin/Release -name "*.apk" | grep -v "Signed" | head -n 1)
-          [ -z "$RAW_APK" ] && RAW_APK=$(find bin/Release -name "*-Signed.apk" | head -n 1)
-          ZIPALIGN=$(find /usr/local/lib/android/sdk/build-tools -name "zipalign" | sort -V | tail -n 1)
-          APKSIGNER=$(find /usr/local/lib/android/sdk/build-tools -name "apksigner" | sort -V | tail -n 1)
-          "$ZIPALIGN" -f -p 4 "$RAW_APK" aligned.apk
-          "$APKSIGNER" sign --ks tomk.keystore --ks-key-alias tomk --ks-pass pass:tomk2026 --key-pass pass:tomk2026 --out ../QuanLyLich_2026.apk aligned.apk
-          "$APKSIGNER" verify --verbose ../QuanLyLich_2026.apk
+          dotnet publish -c Release -r android-arm64 -p:AndroidKeyStore=true -p:AndroidSigningKeyStore=tomk.keystore -p:AndroidSigningKeyAlias=tomk -p:AndroidSigningKeyPass=tomk2026 -p:AndroidSigningStorePass=tomk2026
+          APK=$(find bin/Release -name "*-Signed.apk" | head -n 1)
+          cp "$APK" ../QuanLyLich_2026.apk
           echo "VER=$VER" >> $GITHUB_ENV
           echo "DISP=$DISP" >> $GITHUB_ENV
       - name: Create Clean GitHub Release

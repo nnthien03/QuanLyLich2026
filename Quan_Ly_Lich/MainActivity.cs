@@ -28,7 +28,7 @@ namespace QuanLyLich
 
         protected override void OnCreate(Bundle savedInstanceState)
         {
-            base.OnCreate(savedInstanceState); if (Build.VERSION.SdkInt >= BuildVersionCodes.Tiramisu) OnBackInvokedDispatcher.RegisterOnBackInvokedCallback(0, new ModernBackCallback(OnBackPressed));
+            base.OnCreate(savedInstanceState); try { if (Build.VERSION.SdkInt >= BuildVersionCodes.Tiramisu) OnBackInvokedDispatcher.RegisterOnBackInvokedCallback(0, new ModernBackCallback(OnBackPressed)); } catch { }
             ChibiBitmapHelper.ClearCache();
             _prefs = GetSharedPreferences("QuanGiaPrefs", FileCreationMode.Private);
             if (Build.VERSION.SdkInt >= BuildVersionCodes.Lollipop)
@@ -166,7 +166,7 @@ namespace QuanLyLich
             string[] thu = { "CH\u1EE6 NH\u1EACT", "TH\u1EE8 HAI", "TH\u1EE8 BA", "TH\u1EE8 T\u01AF", "TH\u1EE8 N\u0102M", "TH\u1EE8 S\u00C1U", "TH\u1EE8 B\u1EA2Y" };
             var hol = GetDayHolidayInfo(sel, lunar);
             var blocCard = MakeWhiteCard(); blocCard.SetPadding(0, 0, 0, 24);
-            if (hol.theme != "NORMAL") blocCard.Background = DrawBlocThemeBg(hol.theme);
+            try { if (hol.theme != "NORMAL") blocCard.Background = DrawBlocThemeBg(hol.theme); } catch { }
             var topStrip = new LinearLayout(this) { Orientation = Orientation.Horizontal }; topStrip.SetPadding(28, 18, 28, 18);
             int[] stripCols = hol.theme == "RAM" ? new int[] { Color.Rgb(49, 46, 129), Color.Rgb(79, 70, 229) } : (hol.isRed ? new int[] { Color.Rgb(185, 28, 28), Color.Rgb(220, 38, 38) } : new int[] { Color.Rgb(30, 64, 175), Color.Rgb(37, 99, 235) });
             var gdTop = new GradientDrawable(GradientDrawable.Orientation.LeftRight, stripCols);

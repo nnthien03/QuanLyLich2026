@@ -62,7 +62,7 @@ namespace QuanLyLich
             root.AddView(nav); SetContentView(root);
             if (Build.VERSION.SdkInt >= BuildVersionCodes.M) RequestPermissions(new[] { Android.Manifest.Permission.AccessCoarseLocation }, 99);
             _sensorMgr = (SensorManager)GetSystemService(SensorService); RenderScreen();
-            _contentBox.PostDelayed(() => { try { System.Threading.Tasks.Task.Run(() => FridayWidgetProvider.RefreshAll(this, false)); FridayWidgetProvider.ScheduleExactNextMinute(this); } catch { } }, 500);
+            _contentBox.PostDelayed(() => { try { System.Threading.Tasks.Task.Run(() => FridayWidgetProvider.RefreshAll(this, false)); FridayWidgetProvider.ScheduleExactNextMinute(this); PowerWatchJobService.Schedule(this); } catch { } }, 500);
         }
 
         public override bool DispatchTouchEvent(MotionEvent ev)

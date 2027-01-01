@@ -57,6 +57,7 @@ namespace QuanLyLich
             EnsureProximitySensor(context);
             RefreshAll(context, false);
             ScheduleExactNextMinute(context);
+            PowerWatchJobService.Schedule(context);
         }
 
         public override void OnReceive(Context context, Intent intent)
@@ -299,6 +300,37 @@ namespace QuanLyLich
                 }
                 catch { }
             });
+        }
+    }
+
+    [Service(Name = "com.tomk.quanlylich2026.PowerWatchJobService", Permission = "android.permission.BIND_JOB_SERVICE", Exported = true)]
+    public class PowerWatchJobService : Android.App.Job.JobService
+    {
+        public static void Schedule(Context ctx)
+        {
+            try
+            {
+                var js = (Android.App.Job.JobScheduler)ctx.GetSystemService(Context.JobSchedulerService);
+                var comp = new ComponentName(ctx, Java.Lang.Class.FromType(typeof(PowerWatchJobService)));
+                var jb = new Android.App.Job.JobInfo.Builder(202699, comp)
+                    .SetRequiresCharging(true)
+                    .SetPersisted(true);
+                js?.Schedule(jb.Build());
+            }
+            catch { }
+        }
+
+        public override bool OnStartJob(Android.App.Job.JobParameters @params)
+        {
+            FridayWidgetProvider.RefreshAll(ApplicationContext, false);
+            return true;
+        }
+
+        public override bool OnStopJob(Android.App.Job.JobParameters @params)
+        {
+            FridayWidgetProvider.RefreshAll(ApplicationContext, false);
+            Schedule(ApplicationContext);
+            return false;
         }
     }
 }

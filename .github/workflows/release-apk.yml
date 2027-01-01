@@ -22,8 +22,8 @@ jobs:
       - name: Sync Version & Build Signed APK
         working-directory: Quan_Ly_Lich
         run: |
-          VER=$((50 + ${{ github.run_number }}))
-          MAJ=$((VER / 10 + 1))
+          VER=$((47 + ${{ github.run_number }}))
+          MAJ=$((VER / 10))
           MIN=$((VER % 10))
           DISP="${MAJ}.${MIN}"
           sed -i "s|<ApplicationVersion>[0-9]*</ApplicationVersion>|<ApplicationVersion>${VER}</ApplicationVersion>|g" QuanLyLich.csproj
@@ -33,9 +33,9 @@ jobs:
           cp "$APK" ../QuanLyLich_2026.apk
           echo "VER=$VER" >> $GITHUB_ENV
           echo "DISP=$DISP" >> $GITHUB_ENV
-      - name: Create GitHub Release
+      - name: Create Clean GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release delete "v${DISP}-b${VER}" -y || true
-          gh release create "v${DISP}-b${VER}" QuanLyLich_2026.apk --title "Quản Lý Lịch 2026 v${DISP} (Build ${VER})" --notes "Bản cập nhật tự động v${DISP} - Build ${VER}"
+          for old in $(gh release list --limit 20 --json tagName -q '.[].tagName' | tail -n +3); do gh release delete "$old" -y --cleanup-tag || true; done
+          gh release create "v${DISP}-b${VER}" QuanLyLich_2026.apk --title "Quản Lý Lịch 2026 — v${DISP} (Build ${VER})" --notes "Bản phát hành chính thức v${DISP} (Build ${VER})"

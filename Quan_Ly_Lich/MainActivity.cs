@@ -80,7 +80,6 @@ namespace QuanLyLich
             return base.DispatchTouchEvent(ev);
         }
 
-        public override void OnBackPressed() { if (_currentTab == 2 && _settingsPage > 0) { _settingsPage = 0; RenderScreen(); return; } if (_currentTab != 0) { _currentTab = 0; RenderScreen(); return; } base.OnBackPressed(); }
         protected override void OnResume() { base.OnResume(); _sensorMgr?.RegisterListener(this, _sensorMgr.GetDefaultSensor(SensorType.Accelerometer), SensorDelay.Ui); }
         protected override void OnPause() { base.OnPause(); _sensorMgr?.UnregisterListener(this); }
         public void OnAccuracyChanged(Sensor sensor, SensorStatus accuracy) { }

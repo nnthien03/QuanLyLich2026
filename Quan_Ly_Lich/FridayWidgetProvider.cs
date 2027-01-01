@@ -106,10 +106,29 @@ namespace QuanLyLich
                 var intent = new Intent(ctx, typeof(FridayWidgetProvider));
                 intent.SetAction(ActionTick);
                 var pi = PendingIntent.GetBroadcast(ctx, 100, intent, PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable);
-                long nowMs = Java.Lang.JavaSystem.CurrentTimeMillis();
-                long nextMinMs = ((nowMs / 60000L) + 1L) * 60000L;
-                var showPi = PendingIntent.GetActivity(ctx, 101, new Intent(ctx, typeof(MainActivity)), PendingIntentFlags.Immutable);
-                am?.SetAlarmClock(new AlarmManager.AlarmClockInfo(nextMinMs, showPi), pi);
+
+                var now = DateTime.Now.AddSeconds(35);
+                DateTime nextWake;
+                if (now.Hour >= 22 && now.Minute >= 5)
+                    nextWake = now.Date.AddDays(1).AddHours(6);
+                else if (now.Hour < 6)
+                    nextWake = now.Date.AddHours(6);
+                else
+                {
+                    int next5Min = ((now.Minute / 5) + 1) * 5;
+                    nextWake = now.Date.AddHours(now.Hour).AddMinutes(next5Min);
+                    foreach (var slot in QuanGiaData.Slots)
+                    {
+                        var st = now.Date.AddHours(slot.Hour).AddMinutes(slot.Minute);
+                        if (st > now && st < nextWake) nextWake = st;
+                    }
+                }
+
+                long triggerMs = new DateTimeOffset(nextWake).ToUnixTimeMilliseconds() - 30000L;
+                if (Build.VERSION.SdkInt >= BuildVersionCodes.M)
+                    am?.SetExactAndAllowWhileIdle(AlarmType.RtcWakeup, triggerMs, pi);
+                else
+                    am?.SetExact(AlarmType.RtcWakeup, triggerMs, pi);
             }
             catch { }
         }
@@ -141,7 +160,7 @@ namespace QuanLyLich
                     var ids = awm?.GetAppWidgetIds(new ComponentName(ctx, Java.Lang.Class.FromType(typeof(FridayWidgetProvider))));
                     if (ids == null || ids.Length == 0) return;
 
-                    var now = DateTime.Now;
+                    var now = DateTime.Now.AddSeconds(35);
                     var bm = (BatteryManager)ctx.GetSystemService(Context.BatteryService);
                     int pct = bm?.GetIntProperty((int)BatteryProperty.Capacity) ?? 80;
                     bool charging = bm?.IsCharging ?? false;

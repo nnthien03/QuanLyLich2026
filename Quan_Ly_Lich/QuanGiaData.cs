@@ -132,11 +132,14 @@ namespace QuanLyLich
 
             int slotIdx = forcedSlotIdx >= 0 ? forcedSlotIdx : GetCurrentSlotIndex(now);
             var slot = Slots[slotIdx];
-            bool isSundayRest = prefs.GetBoolean("sunday_rest", true) && now.DayOfWeek == DayOfWeek.Sunday && slotIdx >= 2 && slotIdx <= 16 && forcedSlotIdx < 0;
-            if (isSundayRest)
+            bool isHolidayOff = evCode is "TET_DUONG" or "TET_AM" or "GIAO_THUA" or "GIO_TO" or "LE_30_4" or "LE_1_5" or "QUOC_KHANH";
+            bool isRestDay = (isHolidayOff || (prefs.GetBoolean("sunday_rest", true) && now.DayOfWeek == DayOfWeek.Sunday)) && slotIdx >= 2 && slotIdx <= 16 && forcedSlotIdx < 0;
+            if (isRestDay)
             {
                 string sunDrw = (now.Hour % 2 == 0) ? "chu_nhat" : "cn_chill_1";
-                return (ChibiBitmapHelper.GetChibi(ctx, sunDrw), "SUNDAY_REST", "Ngh\u1EC9 Ch\u1EE7 Nh\u1EADt", particle);
+                string restCat = isHolidayOff ? evCode : "SUNDAY_REST";
+                string restTitle = isHolidayOff ? "Ngh\u1EC9 L\u1EC5" : "Ngh\u1EC9 Ch\u1EE7 Nh\u1EADt";
+                return (ChibiBitmapHelper.GetChibi(ctx, sunDrw), restCat, restTitle, particle);
             }
             return (ChibiBitmapHelper.GetChibi(ctx, slot.DrawableName), $"SLOT_{slotIdx}", slot.Title, particle);
         }

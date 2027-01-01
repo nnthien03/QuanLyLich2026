@@ -19,25 +19,53 @@ namespace QuanLyLich
         public int AqiUs { get; set; } = 45;
         public string Sunrise { get; set; } = "06:00";
         public string Sunset { get; set; } = "17:45";
-        public string AlertText { get; set; } = "\U0001F4CD Ph\u00FA Th\u1EA1nh\n28\u00B0C (M\u00E1t)";
+        public string AlertText { get; set; } = "\U0001F4CD Ph\u00FA Th\u1EA1nh \u2022 28\u00B0C (M\u00E1t)";
         public string WeatherDrawable { get; set; } = "tt_troi_dep";
     }
 
     public static class WeatherAndSunHelper
     {
-        private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+        private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
 
         static WeatherAndSunHelper()
         {
             Http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "QuanLyLich2026/1.0 (Android)");
         }
 
+        private static async Task<string> ResolveWardNameAsync(Context ctx, double lat, double lon)
+        {
+            string res = "";
+            string latS = lat.ToString(CultureInfo.InvariantCulture), lonS = lon.ToString(CultureInfo.InvariantCulture);
+            try {
+                string j = await Http.GetStringAsync("https://nominatim.openstreetmap" + $".org/reverse?format=jsonv2&lat={latS}&lon={lonS}&zoom=16&accept-language=vi");
+                using var d = JsonDocument.Parse(j);
+                if (d.RootElement.TryGetProperty("address", out var a))
+                    foreach (var k in new[] { "quarter", "suburb", "village", "town", "city_district" })
+                        if (a.TryGetProperty(k, out var v) && !string.IsNullOrWhiteSpace(v.GetString())) { res = v.GetString(); break; }
+            } catch { }
+            if (string.IsNullOrWhiteSpace(res)) {
+                try {
+                    string j = await Http.GetStringAsync("https://api.bigdatacloud" + $".net/data/reverse-geocode-client?latitude={latS}&longitude={lonS}&localityLanguage=vi");
+                    using var d = JsonDocument.Parse(j);
+                    res = d.RootElement.GetProperty("locality").GetString() ?? "";
+                } catch { }
+            }
+            if (string.IsNullOrWhiteSpace(res)) {
+                try {
+                    var addrs = new Geocoder(ctx, new Java.Util.Locale("vi", "VN")).GetFromLocation(lat, lon, 1);
+                    if (addrs != null && addrs.Count > 0) res = addrs[0].SubLocality ?? addrs[0].SubAdminArea ?? "";
+                } catch { }
+            }
+            return System.Text.RegularExpressions.Regex.Replace(res ?? "", "^(Ph\u01b0\u1eddng|X\u00e3|Th\u1ecb tr\u1ea5n)\\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+        }
+
         public static async Task<WeatherInfo> FetchWeatherAsync(Context ctx)
         {
             var prefs = ctx.GetSharedPreferences("QuanGiaPrefs", FileCreationMode.Private);
-            double lat = 10.7832, lon = 106.6285;
+            double lat = double.TryParse(prefs.GetString("last_lat", "10.7832"), NumberStyles.Any, CultureInfo.InvariantCulture, out var sLat) ? sLat : 10.7832;
+            double lon = double.TryParse(prefs.GetString("last_lon", "106.6285"), NumberStyles.Any, CultureInfo.InvariantCulture, out var sLon) ? sLon : 106.6285;
             string placeName = prefs.GetString("last_place_name", "Ph\u00FA Th\u1EA1nh");
-            if (placeName.Contains("California") || placeName.Contains("Santa Clara")) { placeName = "Ph\u00FA Th\u1EA1nh"; prefs.Edit().PutString("last_place_name", placeName).Apply(); }
+            if (placeName.Contains("California") || placeName.Contains("Santa Clara") || placeName.Contains("H\u1ED3 Ch\u00ED Minh")) { placeName = "Ph\u00FA Th\u1EA1nh"; prefs.Edit().PutString("last_place_name", placeName).Apply(); }
 
             try
             {
@@ -53,27 +81,17 @@ namespace QuanLyLich
                 }
                 if (bestLoc != null && Math.Abs(bestLoc.Latitude - 37.42) > 0.5)
                 {
-                    lat = bestLoc.Latitude;
-                    lon = bestLoc.Longitude;
-                    var geo = new Geocoder(ctx, new Java.Util.Locale("vi", "VN"));
-                    var addrs = geo.GetFromLocation(lat, lon, 1);
-                    if (addrs != null && addrs.Count > 0)
-                    {
-                        string sub = addrs[0].SubLocality ?? addrs[0].SubAdminArea ?? "";
-                        string city = addrs[0].AdminArea ?? addrs[0].Locality ?? "";
-                        string resolved = !string.IsNullOrEmpty(sub) ? sub : city;
-                        if (!string.IsNullOrWhiteSpace(resolved))
-                        {
-                            placeName = resolved;
-                            prefs.Edit().PutString("last_place_name", placeName).Apply();
-                        }
-                    }
+                    lat = bestLoc.Latitude; lon = bestLoc.Longitude;
+                    prefs.Edit().PutString("last_lat", lat.ToString(CultureInfo.InvariantCulture)).PutString("last_lon", lon.ToString(CultureInfo.InvariantCulture)).Apply();
+                    string resolved = await ResolveWardNameAsync(ctx, lat, lon);
+                    if (!string.IsNullOrWhiteSpace(resolved)) { placeName = resolved; prefs.Edit().PutString("last_place_name", placeName).Apply(); }
                 }
             }
             catch { }
 
             string latS = lat.ToString(CultureInfo.InvariantCulture);
             string lonS = lon.ToString(CultureInfo.InvariantCulture);
+            string iqKey = prefs.GetString("airvisual_api_key", "");
             string iqKey = prefs.GetString("airvisual_api_key", "");
 
             if (!string.IsNullOrWhiteSpace(iqKey))

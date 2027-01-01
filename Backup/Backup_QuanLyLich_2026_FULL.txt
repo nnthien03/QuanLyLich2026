@@ -1,0 +1,1963 @@
+=== BACKUP FULL QUAN LY LICH 2026 (2027-01-01 04:30:27) ===
+Total files: 17
+
+
+==================== FILE: Quan_Ly_Lich/ChibiBitmapHelper.cs ====================
+﻿using System;
+using System.Collections.Concurrent;
+using Android.Content;
+using Android.Graphics;
+
+namespace QuanLyLich
+{
+    public static class ChibiBitmapHelper
+    {
+        private static readonly ConcurrentDictionary<string, Bitmap> Cache = new ConcurrentDictionary<string, Bitmap>();
+
+        public static void ClearCache()
+        {
+            foreach (var kv in Cache)
+                try { kv.Value?.Dispose(); } catch { }
+            Cache.Clear();
+        }
+
+        public static Bitmap GetChibi(Context ctx, string drawableName, int cols = 1, int rows = 1, int index = 0)
+        {
+            string key = $"{drawableName}_{cols}x{rows}_{index}";
+            if (Cache.TryGetValue(key, out var cached) && cached != null && !cached.IsRecycled) return cached;
+
+            int resId = ctx.Resources.GetIdentifier(drawableName, "drawable", ctx.PackageName);
+            if (resId == 0) resId = Resource.Drawable.app_logo;
+
+            using var raw = BitmapFactory.DecodeResource(ctx.Resources, resId, new BitmapFactory.Options { InSampleSize = 1 });
+            if (raw == null) return null;
+
+            Bitmap working = raw;
+            bool needDisposeWorking = false;
+            if (cols > 1 || rows > 1)
+            {
+                int cw = raw.Width / Math.Max(1, cols), ch = raw.Height / Math.Max(1, rows);
+                int col = index % Math.Max(1, cols), row = Math.Min(rows - 1, index / Math.Max(1, cols));
+                working = Bitmap.CreateBitmap(raw, col * cw, row * ch, cw, ch);
+                needDisposeWorking = true;
+            }
+
+            using var trimmed = AutoTrim(working);
+            if (needDisposeWorking) working.Dispose();
+
+            float sc = 360f / Math.Max(1, Math.Max(trimmed.Width, trimmed.Height));
+            var finalBmp = Bitmap.CreateScaledBitmap(trimmed, Math.Max(1, (int)(trimmed.Width * sc)), Math.Max(1, (int)(trimmed.Height * sc)), true);
+            Cache[key] = finalBmp;
+            return finalBmp;
+        }
+
+        private static Bitmap AutoTrim(Bitmap src)
+        {
+            int w = src.Width, h = src.Height, minX = w, minY = h, maxX = 0, maxY = 0;
+            int[] px = new int[w * h];
+            src.GetPixels(px, 0, w, 0, 0, w, h);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    if (((px[y * w + x] >> 24) & 0xFF) > 25)
+                    {
+                        if (x < minX) minX = x; if (x > maxX) maxX = x;
+                        if (y < minY) minY = y; if (y > maxY) maxY = y;
+                    }
+            if (maxX <= minX || maxY <= minY) return Bitmap.CreateBitmap(src);
+            return Bitmap.CreateBitmap(src, minX, minY, maxX - minX + 1, maxY - minY + 1);
+        }
+    }
+}
+
+
+==================== FILE: Quan_Ly_Lich/FridayWidgetProvider.cs ====================
+﻿using System;
+using System.Threading.Tasks;
+using Android.App;
+using Android.Appwidget;
+using Android.Content;
+using Android.Graphics;
+using Android.Hardware;
+using Android.OS;
+using Android.Provider;
+using Android.Views;
+using Android.Widget;
+
+namespace QuanLyLich
+{
+    [BroadcastReceiver(Name = "com.tomk.quanlylich2026.FridayWidgetProvider", Label = "Qu\u1EA3n L\u00FD L\u1ECBch 4x2", Exported = true)]
+    public class FridayWidgetProvider : AppWidgetProvider
+    {
+        public const string ActionTick = "com.tomk.quanlylich.ACTION_TICK";
+        public const string ActionNextQuote = "com.tomk.quanlylich.ACTION_NEXT_QUOTE";
+        public const string ActionFlipFace = "com.tomk.quanlylich.ACTION_FLIP_FACE";
+        public const string ActionOpenClock = "com.tomk.quanlylich.ACTION_OPEN_CLOCK";
+        private static long _lastTapTime = 0;
+        private static bool _isNearPocket = false;
+        private static bool _proxRegistered = false;
+        private static int _flipVersion = 0;
+
+        private static void EnsureProximitySensor(Context ctx)
+        {
+            if (_proxRegistered) return;
+            try
+            {
+                var sm = (SensorManager)ctx.ApplicationContext.GetSystemService(Context.SensorService);
+                var prox = sm?.GetDefaultSensor(SensorType.Proximity);
+                if (prox != null)
+                {
+                    sm.RegisterListener(new PocketSensorListener(prox.MaximumRange), prox, SensorDelay.Normal);
+                    _proxRegistered = true;
+                }
+            }
+            catch { }
+        }
+
+        private class PocketSensorListener : Java.Lang.Object, ISensorEventListener
+        {
+            private readonly float _maxRange;
+            public PocketSensorListener(float maxRange) { _maxRange = maxRange; }
+            public void OnAccuracyChanged(Sensor sensor, SensorStatus accuracy) { }
+            public void OnSensorChanged(SensorEvent e)
+            {
+                if (e?.Values != null && e.Values.Count > 0)
+                    _isNearPocket = e.Values[0] < Math.Min(5f, _maxRange);
+            }
+        }
+
+        public override void OnUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds)
+        {
+            EnsureProximitySensor(context);
+            RefreshAll(context, false);
+            ScheduleExactNextMinute(context);
+        }
+
+        public override void OnReceive(Context context, Intent intent)
+        {
+            base.OnReceive(context, intent);
+            EnsureProximitySensor(context);
+            string act = intent?.Action ?? "";
+            var prefs = context.GetSharedPreferences("QuanGiaPrefs", FileCreationMode.Private);
+
+            if (act == ActionNextQuote)
+            {
+                long nowMs = Java.Lang.JavaSystem.CurrentTimeMillis();
+                if (nowMs - _lastTapTime > 600 && !_isNearPocket)
+                {
+                    _lastTapTime = nowMs;
+                    int off = prefs.GetInt("quote_offset", 0) + 1;
+                    prefs.Edit().PutInt("quote_offset", off).Commit();
+                    RefreshAll(context, false);
+                }
+            }
+            else if (act == ActionFlipFace)
+            {
+                bool next = !prefs.GetBoolean("show_face_two", false);
+                prefs.Edit().PutBoolean("show_face_two", next).Commit();
+                RefreshAll(context, next);
+            }
+            else if (act == ActionTick || act == Intent.ActionBootCompleted || act == Intent.ActionTimeChanged || act == Intent.ActionDateChanged || act == Intent.ActionPowerConnected || act == Intent.ActionPowerDisconnected)
+            {
+                var now = DateTime.Now;
+                if (now.Hour == 0 && now.Minute == 0)
+                {
+                    ChibiBitmapHelper.ClearCache();
+                    prefs.Edit().PutInt("quote_offset", 0).Commit();
+                }
+                bool isFaceTwo = prefs.GetBoolean("show_face_two", false);
+                bool fetchW = isFaceTwo || (now.Minute == 0 && (now.Hour == 7 || now.Hour == 17)) || (now.Hour == 11 && now.Minute == 50);
+                RefreshAll(context, fetchW);
+                ScheduleExactNextMinute(context);
+            }
+        }
+
+        public static void ScheduleExactNextMinute(Context ctx)
+        {
+            try
+            {
+                var am = (AlarmManager)ctx.GetSystemService(Context.AlarmService);
+                var intent = new Intent(ctx, typeof(FridayWidgetProvider));
+                intent.SetAction(ActionTick);
+                var pi = PendingIntent.GetBroadcast(ctx, 100, intent, PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable);
+
+                var now = DateTime.Now.AddSeconds(35);
+                DateTime nextWake;
+                if (now.Hour >= 22 && now.Minute >= 5)
+                    nextWake = now.Date.AddDays(1).AddHours(6);
+                else if (now.Hour < 6)
+                    nextWake = now.Date.AddHours(6);
+                else
+                {
+                    int next5Min = ((now.Minute / 5) + 1) * 5;
+                    nextWake = now.Date.AddHours(now.Hour).AddMinutes(next5Min);
+                    foreach (var slot in QuanGiaData.Slots)
+                    {
+                        var st = now.Date.AddHours(slot.Hour).AddMinutes(slot.Minute);
+                        if (st > now && st < nextWake) nextWake = st;
+                    }
+                }
+
+                long triggerMs = new DateTimeOffset(nextWake).ToUnixTimeMilliseconds() - 30000L;
+                if (Build.VERSION.SdkInt >= BuildVersionCodes.M)
+                    am?.SetExactAndAllowWhileIdle(AlarmType.RtcWakeup, triggerMs, pi);
+                else
+                    am?.SetExact(AlarmType.RtcWakeup, triggerMs, pi);
+            }
+            catch { }
+        }
+        public static void RefreshAll(Context ctx, bool forceWeather)
+        {
+            var prefs = ctx.GetSharedPreferences("QuanGiaPrefs", FileCreationMode.Private);
+            bool showFaceTwo = prefs.GetBoolean("show_face_two", false);
+            int quoteOffset = prefs.GetInt("quote_offset", 0);
+
+            if (showFaceTwo)
+            {
+                int myVer = ++_flipVersion;
+                Task.Run(async () =>
+                {
+                    await Task.Delay(15000);
+                    if (_flipVersion == myVer && prefs.GetBoolean("show_face_two", false))
+                    {
+                        prefs.Edit().PutBoolean("show_face_two", false).Commit();
+                        RefreshAll(ctx, false);
+                    }
+                });
+            }
+
+            Task.Run(async () =>
+            {
+                try
+                {
+                    var awm = AppWidgetManager.GetInstance(ctx);
+                    var ids = awm?.GetAppWidgetIds(new ComponentName(ctx, Java.Lang.Class.FromType(typeof(FridayWidgetProvider))));
+                    if (ids == null || ids.Length == 0) return;
+
+                    var now = DateTime.Now.AddSeconds(35);
+                    var bm = (BatteryManager)ctx.GetSystemService(Context.BatteryService);
+                    int pct = bm?.GetIntProperty((int)BatteryProperty.Capacity) ?? 80;
+                    bool charging = bm?.IsCharging ?? false;
+                    try
+                    {
+                        using var bIntent = ctx.ApplicationContext.RegisterReceiver(null, new IntentFilter(Intent.ActionBatteryChanged));
+                        if (bIntent != null)
+                        {
+                            int lv = bIntent.GetIntExtra(BatteryManager.ExtraLevel, -1);
+                            int sc = bIntent.GetIntExtra(BatteryManager.ExtraScale, 100);
+                            if (lv >= 0 && sc > 0) pct = (lv * 100) / sc;
+                            int plugged = bIntent.GetIntExtra(BatteryManager.ExtraPlugged, 0);
+                            int status = bIntent.GetIntExtra(BatteryManager.ExtraStatus, -1);
+                            charging = plugged != 0 || status == (int)Android.OS.BatteryStatus.Charging || status == (int)Android.OS.BatteryStatus.Full;
+                            if (charging && status == (int)Android.OS.BatteryStatus.Full && pct < 100) pct = 100;
+                        }
+                    }
+                    catch { }
+
+                    var st = QuanGiaData.ResolveState(ctx, now, pct, charging, prefs.GetInt("test_slot", -1), prefs.GetString("test_event", ""));
+                    var lunar = LunarCalendarHelper.SolarToLunar(now);
+                    string[] thu = { "Ch\u1EE7 Nh\u1EADt", "Th\u1EE9 Hai", "Th\u1EE9 Ba", "Th\u1EE9 T\u01B0", "Th\u1EE9 N\u0103m", "Th\u1EE9 S\u00E1u", "Th\u1EE9 B\u1EA3y" };
+
+                    int alpha = prefs.GetInt("bg_alpha", 175);
+                    float radius = prefs.GetFloat("bg_radius", 88f);
+                    float clockSize = prefs.GetFloat("clock_size", 38f);
+                    bool showSec = prefs.GetBoolean("show_seconds", true);
+
+                    WeatherInfo wInfo = null;
+                    if (showFaceTwo || forceWeather)
+                    {
+                        wInfo = await WeatherAndSunHelper.FetchWeatherAsync(ctx) ?? new WeatherInfo { Temp = 28, TempMin = 24, TempMax = 32, Humidity = 70, Sunrise = "06:00", Sunset = "17:45", AlertText = "Th\u1eddi ti\u1ebft \u1ed5n \u0111\u1ecbnh", WeatherDrawable = "tt_troi_dep" };
+                    }
+
+                    foreach (int id in ids)
+                    {
+                        var views = new RemoteViews(ctx.PackageName, Resource.Layout.widget_countdown);
+                        int bgColor = prefs.GetInt("bg_color", Color.White);
+                        var bgBmp = Bitmap.CreateBitmap(680, 320, Bitmap.Config.Argb8888);
+                        using (var c = new Canvas(bgBmp))
+                        {
+                            if (bgColor == -999999)
+                            {
+                                using var p = new Paint(PaintFlags.AntiAlias);
+                                p.SetShader(new LinearGradient(0, 0, 680, 0, Color.Argb(alpha, 224, 242, 254), Color.Argb(alpha, 254, 245, 228), Shader.TileMode.Clamp));
+                                c.DrawRoundRect(new RectF(2, 2, 678, 318), radius, radius, p);
+                            }
+                            else
+                            {
+                                Color bc = new Color(bgColor);
+                                using var p = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(alpha, bc.R, bc.G, bc.B) };
+                                c.DrawRoundRect(new RectF(2, 2, 678, 318), radius, radius, p);
+                            }
+                            using var bdr = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(180, 255, 255, 255), StrokeWidth = 3f };
+                            bdr.SetStyle(Paint.Style.Stroke);
+                            c.DrawRoundRect(new RectF(2, 2, 678, 318), radius, radius, bdr);
+                        }
+                        views.SetImageViewBitmap(Resource.Id.img_widget_bg, bgBmp);
+
+                        int colClock = prefs.GetInt("col_clock", Color.Rgb(15, 23, 42));
+                        int colSec = prefs.GetInt("col_sec", Color.Rgb(220, 38, 38));
+                        int colQuote = prefs.GetInt("col_quote", Color.Rgb(30, 64, 175));
+                        int colDate = prefs.GetInt("col_date", Color.Rgb(15, 23, 42));
+                        float subSize = prefs.GetFloat("sub_size", 13f);
+
+                        if (st.Image != null) views.SetImageViewBitmap(Resource.Id.img_chibi_main, st.Image);
+                        views.SetTextViewTextSize(Resource.Id.txt_clock_main, (int)Android.Util.ComplexUnitType.Sp, clockSize);
+                        views.SetTextViewTextSize(Resource.Id.txt_clock_sec, (int)Android.Util.ComplexUnitType.Sp, clockSize * 0.52f);
+                        views.SetTextColor(Resource.Id.txt_clock_main, new Color(colClock));
+                        views.SetTextColor(Resource.Id.txt_clock_sec, new Color(colSec));
+                        views.SetViewVisibility(Resource.Id.txt_clock_sec, showSec ? ViewStates.Visible : ViewStates.Gone);
+
+                        if (charging)
+                        {
+                            int minsLeft = Math.Max(1, (100 - pct) * 45 / 100);
+                            views.SetTextViewText(Resource.Id.txt_charging_status, $"\u26A1 90W \u2022 {pct}% (~{minsLeft}p \u0111\u1EA7y)");
+                            views.SetViewVisibility(Resource.Id.txt_charging_status, ViewStates.Visible);
+                        }
+                        else
+                        {
+                            views.SetViewVisibility(Resource.Id.txt_charging_status, ViewStates.Gone);
+                        }
+
+                        views.SetTextViewText(Resource.Id.txt_quote_daily, QuanGiaData.GetQuote(ctx, st.Category, now, quoteOffset));
+                        views.SetTextColor(Resource.Id.txt_quote_daily, new Color(colQuote));
+                        views.SetTextViewTextSize(Resource.Id.txt_quote_daily, (int)Android.Util.ComplexUnitType.Sp, subSize);
+                        views.SetTextViewText(Resource.Id.txt_date_lunar, $"{thu[(int)now.DayOfWeek]}, {now:dd/MM} \u2022 \u00C2m {lunar.Day}/{lunar.Month}");
+                        views.SetTextColor(Resource.Id.txt_date_lunar, new Color(colDate));
+                        views.SetTextViewTextSize(Resource.Id.txt_date_lunar, (int)Android.Util.ComplexUnitType.Sp, Math.Max(11f, subSize - 1f));
+
+                        if (showFaceTwo)
+                        {
+                            views.SetViewVisibility(Resource.Id.face_one, ViewStates.Gone);
+                            views.SetViewVisibility(Resource.Id.face_two, ViewStates.Visible);
+                            using var arcBmp = WeatherAndSunHelper.DrawSunArc(wInfo, now);
+                            views.SetImageViewBitmap(Resource.Id.img_sun_arc, arcBmp);
+                            using var pillBmp = WeatherAndSunHelper.DrawPillBox(320, 68);
+                            views.SetImageViewBitmap(Resource.Id.img_pill_bg, pillBmp);
+                            views.SetTextViewText(Resource.Id.txt_weather_alert, wInfo.AlertText);
+                            views.SetTextViewText(Resource.Id.txt_temp_main, $"{wInfo.Temp:0}\u00B0C");
+                            views.SetTextColor(Resource.Id.txt_temp_main, wInfo.Temp <= 22 ? Color.Rgb(2, 132, 199) : wInfo.Temp >= 33 ? Color.Rgb(220, 38, 38) : Color.Rgb(15, 23, 42));
+                            using var thBmp = WeatherAndSunHelper.DrawThermometerBadge(wInfo.Temp);
+                            views.SetImageViewBitmap(Resource.Id.img_thermo_icon, thBmp);
+                            var wBmp = ChibiBitmapHelper.GetChibi(ctx, wInfo.WeatherDrawable);
+                            if (wBmp != null) views.SetImageViewBitmap(Resource.Id.img_chibi_weather, wBmp);
+                        }
+                        else
+                        {
+                            views.SetViewVisibility(Resource.Id.face_one, ViewStates.Visible);
+                            views.SetViewVisibility(Resource.Id.face_two, ViewStates.Gone);
+                        }
+
+                        PendingIntent MakeActPi(string actName, int req)
+                        {
+                            var i = new Intent(ctx, typeof(WidgetActionActivity));
+                            i.PutExtra("act", actName);
+                            i.SetData(Android.Net.Uri.Parse($"quanlylich://act/{actName}"));
+                            i.AddFlags(ActivityFlags.NewTask | ActivityFlags.ClearTop);
+                            return PendingIntent.GetActivity(ctx, req, i, PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable);
+                        }
+
+                        views.SetOnClickPendingIntent(Resource.Id.clock_click_zone, MakeActPi("CLOCK", id * 10 + 1));
+                        views.SetOnClickPendingIntent(Resource.Id.txt_clock_main, MakeActPi("CLOCK", id * 10 + 1));
+                        views.SetOnClickPendingIntent(Resource.Id.txt_date_lunar, MakeActPi("APP", id * 10 + 2));
+                        views.SetOnClickPendingIntent(Resource.Id.txt_quote_daily, MakeActPi("QUOTE", id * 10 + 3));
+
+                        var flipPi = MakeActPi("FLIP", id * 10 + 4);
+                        views.SetOnClickPendingIntent(Resource.Id.img_chibi_main, flipPi);
+                        views.SetOnClickPendingIntent(Resource.Id.face_two, flipPi);
+                        views.SetOnClickPendingIntent(Resource.Id.img_chibi_weather, flipPi);
+                        views.SetOnClickPendingIntent(Resource.Id.img_sun_arc, flipPi);
+                        views.SetOnClickPendingIntent(Resource.Id.txt_weather_alert, flipPi);
+
+                        awm.UpdateAppWidget(id, views);
+                    }
+                }
+                catch { }
+            });
+        }
+    }
+}
+
+
+==================== FILE: Quan_Ly_Lich/LunarCalendarHelper.cs ====================
+using System;
+using System.Globalization;
+
+namespace QuanLyLich
+{
+    public static class LunarCalendarHelper
+    {
+        private static readonly ChineseLunisolarCalendar Cal = new ChineseLunisolarCalendar();
+        private static readonly string[] Can = { "Gi\u00E1p", "\u1EA4t", "B\u00EDnh", "\u0110inh", "M\u1EADu", "K\u1EF7", "Canh", "T\u00E2n", "Nh\u00E2m", "Qu\u00FD" };
+        private static readonly string[] Chi = { "T\u00FD", "S\u1EEDu", "D\u1EA7n", "M\u00E3o", "Th\u00ECn", "T\u1EF5", "Ng\u1ECD", "M\u00F9i", "Th\u00E2n", "D\u1EADu", "Tu\u1EA5t", "H\u1EE3i" };
+
+        public static (int Day, int Month, int Year, bool IsLeap) SolarToLunar(DateTime dt)
+        {
+            try
+            {
+                int y = Cal.GetYear(dt), m = Cal.GetMonth(dt), d = Cal.GetDayOfMonth(dt), leap = Cal.GetLeapMonth(y);
+                bool isLeap = false;
+                if (leap > 0) { if (m == leap) { isLeap = true; m--; } else if (m > leap) m--; }
+                return (d, m, y, isLeap);
+            }
+            catch { return (dt.Day, dt.Month, dt.Year, false); }
+        }
+
+        public static string GetCanChiYear(int lunarYear) => $"{Can[(lunarYear + 6) % 10]} {Chi[(lunarYear + 8) % 12]}";
+
+        public static string GetCanChiDay(DateTime dt)
+        {
+            int jd = (int)(dt.Date - new DateTime(1900, 1, 31)).TotalDays + 40;
+            return $"{Can[jd % 10]} {Chi[jd % 12]}";
+        }
+
+        public static string GetHoangDaoHours(DateTime dt)
+        {
+            int jd = (int)(dt.Date - new DateTime(1900, 1, 31)).TotalDays + 40;
+            return (jd % 6) switch
+            {
+                0 => "T\u00FD (23-1h), S\u1EEDu (1-3h), Th\u00ECn (7-9h), T\u1EF5 (9-11h), M\u00F9i (13-15h), Tu\u1EA5t (19-21h)",
+                1 => "D\u1EA7n (3-5h), M\u00E3o (5-7h), T\u1EF5 (9-11h), Th\u00E2n (15-17h), Tu\u1EA5t (19-21h), H\u1EE3i (21-23h)",
+                2 => "T\u00FD (23-1h), S\u1EEDu (1-3h), M\u00E3o (5-7h), Ng\u1ECD (11-13h), Th\u00E2n (15-17h), D\u1EADu (17-19h)",
+                3 => "D\u1EA7n (3-5h), Th\u00ECn (7-9h), T\u1EF5 (9-11h), Th\u00E2n (15-17h), D\u1EADu (17-19h), H\u1EE3i (21-23h)",
+                4 => "T\u00FD (23-1h), D\u1EA7n (3-5h), M\u00E3o (5-7h), Ng\u1ECD (11-13h), M\u00F9i (13-15h), D\u1EADu (17-19h)",
+                _ => "S\u1EEDu (1-3h), Th\u00ECn (7-9h), Ng\u1ECD (11-13h), M\u00F9i (13-15h), Tu\u1EA5t (19-21h), H\u1EE3i (21-23h)"
+            };
+        }
+
+        public static string GetTietKhi(DateTime dt) => (dt.Month, dt.Day) switch
+        {
+            (1, < 6) => "\u0110\u00F4ng Ch\u00ED", (1, < 20) => "Ti\u1EC3u H\u00E0n", (1, >= 20) => "\u0110\u1EA1i H\u00E0n",
+            (2, < 4) => "\u0110\u1EA1i H\u00E0n", (2, < 19) => "L\u1EADp Xu\u00E2n", (2, >= 19) => "V\u0169 Th\u1EE7y",
+            (3, < 6) => "V\u0169 Th\u1EE7y", (3, < 21) => "Kinh Tr\u1EADp", (3, >= 21) => "Xu\u00E2n Ph\u00E2n",
+            (4, < 5) => "Xu\u00E2n Ph\u00E2n", (4, < 20) => "Thanh Minh", (4, >= 20) => "C\u1ED1c V\u0169",
+            (5, < 6) => "C\u1ED1c V\u0169", (5, < 21) => "L\u1EADp H\u1EA1", (5, >= 21) => "Ti\u1EC3u M\u00E3n",
+            (6, < 6) => "Ti\u1EC3u M\u00E3n", (6, < 21) => "Mang Ch\u1EE7ng", (6, >= 21) => "H\u1EA1 Ch\u00ED",
+            (7, < 7) => "H\u1EA1 Ch\u00ED", (7, < 23) => "Ti\u1EC3u Th\u1EED", (7, >= 23) => "\u0110\u1EA1i Th\u1EED",
+            (8, < 8) => "\u0110\u1EA1i Th\u1EED", (8, < 23) => "L\u1EADp Thu", (8, >= 23) => "X\u1EED Th\u1EED",
+            (9, < 8) => "X\u1EED Th\u1EED", (9, < 23) => "B\u1EA1ch L\u1ED9", (9, >= 23) => "Thu Ph\u00E2n",
+            (10, < 8) => "Thu Ph\u00E2n", (10, < 23) => "H\u00E0n L\u1ED9", (10, >= 23) => "S\u01B0\u01A1ng Gi\u00E1ng",
+            (11, < 7) => "S\u01B0\u01A1ng Gi\u00E1ng", (11, < 22) => "L\u1EADp \u0110\u00F4ng", (11, >= 22) => "Ti\u1EC3u Tuy\u1EBFt",
+            (12, < 7) => "Ti\u1EC3u Tuy\u1EBFt", (12, < 22) => "\u0110\u1EA1i Tuy\u1EBFt", _ => "\u0110\u00F4ng Ch\u00ED"
+        };
+    }
+}
+
+==================== FILE: Quan_Ly_Lich/MainActivity.Helpers.cs ====================
+﻿using System;
+using Android.Graphics;
+using Android.Graphics.Drawables;
+using Android.Views;
+using Android.Widget;
+
+namespace QuanLyLich
+{
+    public partial class MainActivity
+    {
+        private LinearLayout MakeActionPairRow()
+        {
+            var row = new LinearLayout(this) { Orientation = Orientation.Horizontal }; row.SetPadding(0, 8, 0, 8);
+            var bApp = MakeChipBtn("\u2705 \u00C1p d\u1EE5ng t\u1EA5t c\u1EA3", Color.Rgb(236, 253, 245), Color.Rgb(5, 150, 105));
+            bApp.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = 6 };
+            bApp.Click += (s, e) => { FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); Toast.MakeText(this, "\u0110\u00E3 \u00E1p d\u1EE5ng!", ToastLength.Short)?.Show(); };
+
+            var bRst = MakeChipBtn("\u21BA Kh\u00F4i ph\u1EE5c to\u00E0n b\u1ED9", Color.Rgb(254, 242, 242), Color.Rgb(220, 38, 38));
+            bRst.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = 6 };
+            bRst.Click += (s, e) => {
+                _prefs.Edit().PutInt("bg_color", Color.White).PutInt("bg_alpha", 175).PutFloat("bg_radius", 88f).PutFloat("clock_size", 38f).PutFloat("sub_size", 13f)
+                    .PutInt("col_clock", Color.Rgb(15, 23, 42)).PutInt("col_sec", Color.Rgb(220, 38, 38)).PutInt("col_quote", Color.Rgb(30, 64, 175)).PutInt("col_date", Color.Rgb(15, 23, 42)).PutBoolean("show_seconds", true).Apply();
+                FridayWidgetProvider.RefreshAll(this, false); RenderScreen();
+                Toast.MakeText(this, "\u0110\u00E3 kh\u00F4i ph\u1EE5c!", ToastLength.Short)?.Show();
+            };
+            row.AddView(bApp); row.AddView(bRst); return row;
+        }
+
+        private void AddColorPickerRow(ViewGroup p, string title, string prefKey, int defCol, int[] palette)
+        {
+            var hdr = new LinearLayout(this) { Orientation = Orientation.Horizontal }; hdr.SetPadding(0, 14, 0, 6);
+            var tv = new TextView(this) { Text = title, LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) }; tv.SetTextSize(Android.Util.ComplexUnitType.Sp, 13.5f); tv.SetTextColor(Color.Rgb(30, 41, 59)); tv.SetTypeface(null, TypefaceStyle.Bold);
+            var bRst = new TextView(this) { Text = "\u21BA Kh\u00F4i ph\u1EE5c" }; bRst.SetTextSize(Android.Util.ComplexUnitType.Sp, 12f); bRst.SetTextColor(Color.Rgb(220, 38, 38)); bRst.SetTypeface(null, TypefaceStyle.Bold);
+            bRst.Click += (s, e) => { _prefs.Edit().PutInt(prefKey, defCol).Apply(); RenderScreen(); };
+            hdr.AddView(tv); hdr.AddView(bRst); p.AddView(hdr);
+
+            var row = new LinearLayout(this) { Orientation = Orientation.Horizontal }; row.SetPadding(0, 2, 0, 8);
+            int cur = _prefs.GetInt(prefKey, defCol);
+            foreach (var c in palette)
+            {
+                var dot = new View(this) { LayoutParameters = new LinearLayout.LayoutParams(68, 68) { RightMargin = 14 } };
+                var gd = new GradientDrawable(); gd.SetShape(ShapeType.Oval); if (c == -999999) { gd.SetOrientation(GradientDrawable.Orientation.LeftRight); gd.SetColors(new int[] { Color.Rgb(186, 230, 253), Color.Rgb(253, 230, 138) }); } else gd.SetColor(new Color(c));
+                gd.SetStroke(cur == c ? 7 : 3, cur == c ? Color.Rgb(37, 99, 235) : Color.Rgb(203, 213, 225));
+                dot.Background = gd;
+                int cap = c;
+                dot.Click += (s, e) => { _prefs.Edit().PutInt(prefKey, cap).Apply(); RenderScreen(); };
+                row.AddView(dot);
+            }
+            p.AddView(row);
+        }
+
+        private void AddSliderWithReset(ViewGroup p, string label, int cur, int max, int defVal, Action<int> onVal)
+        {
+            var hdr = new LinearLayout(this) { Orientation = Orientation.Horizontal }; hdr.SetPadding(0, 12, 0, 4);
+            var tv = new TextView(this) { Text = label, LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) }; tv.SetTextSize(Android.Util.ComplexUnitType.Sp, 13.5f); tv.SetTextColor(Color.Rgb(30, 41, 59)); tv.SetTypeface(null, TypefaceStyle.Bold);
+            var bRst = new TextView(this) { Text = "\u21BA Kh\u00F4i ph\u1EE5c" }; bRst.SetTextSize(Android.Util.ComplexUnitType.Sp, 12f); bRst.SetTextColor(Color.Rgb(220, 38, 38)); bRst.SetTypeface(null, TypefaceStyle.Bold);
+            hdr.AddView(tv); hdr.AddView(bRst); p.AddView(hdr);
+
+            var sb = new SeekBar(this) { Max = max, Progress = Math.Clamp(cur, 0, max) };
+            sb.StopTrackingTouch += (s, e) => { onVal(sb.Progress); RenderScreen(); };
+            bRst.Click += (s, e) => { sb.Progress = defVal; onVal(defVal); RenderScreen(); };
+            p.AddView(sb);
+        }
+    
+        protected ImageView BuildCartoonUpdateBtn(int widthDp, int heightDp)
+        {
+            float d = Resources.DisplayMetrics.Density;
+            int w = (int)(widthDp * d), h = (int)(heightDp * d);
+            var bmp = Bitmap.CreateBitmap(w, h, Bitmap.Config.Argb8888);
+            using var c = new Canvas(bmp);
+            using var paint = new Paint(PaintFlags.AntiAlias);
+            var brown = Color.Rgb(93, 50, 25);
+            float pad = 4f * d, topOff = h * 0.28f, r = 14f * d;
+
+            paint.SetStyle(Paint.Style.Fill); paint.Color = brown;
+            c.DrawRoundRect(new RectF(pad, topOff + 4f * d, w - pad, h - pad), r, r, paint);
+            paint.Color = Color.Rgb(255, 196, 107);
+            c.DrawRoundRect(new RectF(pad, topOff, w - pad, h - pad - 4f * d), r, r, paint);
+
+            c.Save();
+            var clipP = new Path();
+            clipP.AddRoundRect(new RectF(pad, topOff, w - pad, h - pad - 4f * d), r, r, Path.Direction.Cw);
+            c.ClipPath(clipP);
+            paint.Color = Color.Rgb(224, 90, 43);
+            c.DrawRect(pad, topOff + (h - topOff - pad - 4f * d) * 0.48f, w - pad, h - pad - 4f * d, paint);
+            c.Restore();
+
+            paint.SetStyle(Paint.Style.Stroke); paint.StrokeWidth = 3f * d; paint.Color = brown;
+            c.DrawRoundRect(new RectF(pad, topOff, w - pad, h - pad - 4f * d), r, r, paint);
+
+            paint.SetStyle(Paint.Style.Fill); paint.Color = Color.White;
+            paint.TextAlign = Paint.Align.Center; paint.SetTypeface(Typeface.DefaultBold);
+            paint.TextSize = (h - topOff) * 0.36f;
+            c.DrawText("UPDATE", w * 0.5f, h - pad - 8f * d, paint);
+
+            float gx = w * 0.34f, gy = h * 0.31f, rOut = h * 0.25f, rIn = h * 0.19f;
+            for (int i = 0; i < 8; i++)
+            {
+                double ang = i * Math.PI / 4.0;
+                c.Save(); c.Translate(gx, gy); c.Rotate((float)(ang * 180.0 / Math.PI));
+                paint.SetStyle(Paint.Style.Fill); paint.Color = Color.Rgb(72, 169, 230);
+                c.DrawRoundRect(new RectF(-rOut * 0.24f, -rOut * 1.15f, rOut * 0.24f, -rIn * 0.85f), 2f * d, 2f * d, paint);
+                paint.SetStyle(Paint.Style.Stroke); paint.StrokeWidth = 2.2f * d; paint.Color = brown;
+                c.DrawRoundRect(new RectF(-rOut * 0.24f, -rOut * 1.15f, rOut * 0.24f, -rIn * 0.85f), 2f * d, 2f * d, paint);
+                c.Restore();
+            }
+            paint.SetStyle(Paint.Style.Fill); paint.Color = Color.Rgb(72, 169, 230); c.DrawCircle(gx, gy, rIn, paint);
+            paint.SetStyle(Paint.Style.Stroke); paint.StrokeWidth = 2.5f * d; paint.Color = brown; c.DrawCircle(gx, gy, rIn, paint);
+            paint.SetStyle(Paint.Style.Fill); paint.Color = Color.Rgb(149, 206, 56); c.DrawCircle(gx, gy, rIn * 0.72f, paint);
+            paint.Color = Color.White; c.DrawCircle(gx, gy, rIn * 0.34f, paint);
+            paint.SetStyle(Paint.Style.Stroke); paint.Color = brown; c.DrawCircle(gx, gy, rIn * 0.34f, paint);
+
+            float vx = w * 0.68f, vy = h * 0.35f, vs = h * 0.17f;
+            Path MakeV(float dy) {
+                var pth = new Path();
+                pth.MoveTo(vx - vs, vy - vs * 0.5f + dy); pth.LineTo(vx, vy + vs * 0.55f + dy); pth.LineTo(vx + vs, vy - vs * 0.5f + dy);
+                pth.LineTo(vx + vs * 0.65f, vy - vs * 0.85f + dy); pth.LineTo(vx, vy - vs * 0.15f + dy); pth.LineTo(vx - vs * 0.65f, vy - vs * 0.85f + dy);
+                pth.Close(); return pth;
+            }
+            var vBot = MakeV(vs * 0.65f); var vTop = MakeV(0);
+            paint.SetStyle(Paint.Style.Fill); paint.Color = Color.White; c.DrawPath(vBot, paint);
+            paint.SetStyle(Paint.Style.Stroke); paint.StrokeWidth = 2.5f * d; paint.Color = brown; c.DrawPath(vBot, paint);
+            paint.SetStyle(Paint.Style.Fill); paint.Color = Color.Rgb(149, 206, 56); c.DrawPath(vTop, paint);
+            paint.SetStyle(Paint.Style.Stroke); paint.Color = brown; c.DrawPath(vTop, paint);
+
+            var iv = new ImageView(this) { LayoutParameters = new LinearLayout.LayoutParams(w, h) };
+            iv.SetImageBitmap(bmp);
+            return iv;
+        }
+
+        protected void ShowPrettyUpdateDialog(string title, string badge, string msg, bool isNew, System.Action onUpdate)
+        {
+            var d = new Dialog(this);
+            d.RequestWindowFeature((int)WindowFeatures.NoTitle);
+            d.Window?.SetBackgroundDrawable(new Android.Graphics.Drawables.ColorDrawable(Color.Transparent));
+            var card = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            card.SetPadding(48, 44, 48, 40);
+            var bg = new GradientDrawable();
+            bg.SetColor(Color.White);
+            bg.SetCornerRadius(42f);
+            bg.SetStroke(4, isNew ? Color.Rgb(245, 158, 11) : Color.Rgb(16, 185, 129));
+            card.Background = bg;
+
+            var tvBadge = new TextView(this) { Text = badge, Gravity = GravityFlags.Center };
+            tvBadge.SetTextSize(Android.Util.ComplexUnitType.Sp, 12f);
+            tvBadge.SetTypeface(null, TypefaceStyle.Bold);
+            tvBadge.SetTextColor(isNew ? Color.Rgb(180, 83, 9) : Color.Rgb(4, 120, 87));
+            var badgeBg = new GradientDrawable();
+            badgeBg.SetColor(isNew ? Color.Rgb(254, 243, 199) : Color.Rgb(209, 250, 229));
+            badgeBg.SetCornerRadius(99f);
+            tvBadge.Background = badgeBg;
+            tvBadge.SetPadding(28, 10, 28, 10);
+            var lpB = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { Gravity = GravityFlags.CenterHorizontal, BottomMargin = 20 };
+            card.AddView(tvBadge, lpB);
+
+            AddCenteredText(card, title, 19f, Color.Rgb(15, 23, 42), true);
+            var tvMsg = new TextView(this) { Text = msg, Gravity = GravityFlags.Center };
+            tvMsg.SetTextSize(Android.Util.ComplexUnitType.Sp, 14f);
+            tvMsg.SetTextColor(Color.Rgb(71, 85, 105));
+            tvMsg.SetLineSpacing(6f, 1.1f);
+            tvMsg.SetPadding(8, 16, 8, 32);
+            card.AddView(tvMsg);
+
+            var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            if (isNew && onUpdate != null)
+            {
+                var btnLater = MakeChipBtn("\u0110\u1EC3 sau", Color.Rgb(241, 245, 249), Color.Rgb(71, 85, 105));
+                btnLater.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { RightMargin = 12 };
+                btnLater.Click += (s, e) => d.Dismiss();
+                var btnGo = MakeChipBtn("\uD83D\uDE80 C\u1EADp nh\u1EADt ngay", Color.Rgb(234, 88, 12), Color.White);
+                btnGo.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1.3f);
+                btnGo.Click += (s, e) => { d.Dismiss(); onUpdate(); };
+                row.AddView(btnLater); row.AddView(btnGo);
+            }
+            else
+            {
+                var btnOk = MakeChipBtn("\u2728 Tuy\u1EC7t v\u1EDDi", Color.Rgb(16, 185, 129), Color.White);
+                btnOk.LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+                btnOk.Click += (s, e) => d.Dismiss();
+                row.AddView(btnOk);
+            }
+            card.AddView(row);
+            d.SetContentView(card);
+            d.Show();
+            d.Window?.SetLayout((int)(Resources.DisplayMetrics.WidthPixels * 0.88), ViewGroup.LayoutParams.WrapContent);
+        }
+}
+}
+
+
+
+==================== FILE: Quan_Ly_Lich/MainActivity.cs ====================
+﻿using System;
+using System.Collections.Generic;
+using Android.App;
+using Android.Appwidget;
+using Android.Content;
+using Android.Graphics;
+using Android.Graphics.Drawables;
+using Android.Hardware;
+using Android.OS;
+using Android.Views;
+using Android.Widget;
+
+namespace QuanLyLich
+{
+    [Activity(Name = "com.tomk.quanlylich2026.MainActivity", Label = "Qu\u1EA3n L\u00FD L\u1ECBch", MainLauncher = true, Exported = true)]
+    public partial class MainActivity : Activity, ISensorEventListener
+    {
+        private LinearLayout _contentBox, _pinnedTopBox;
+        private ISharedPreferences _prefs;
+        private int _currentTab = 0, _settingsPage = 0, _viewYear = DateTime.Now.Year;
+        private DateTime _selectedDate = DateTime.Now.Date;
+        private SensorManager _sensorMgr;
+        private long _lastShake = 0;
+        private readonly List<TextView> _tabLabels = new List<TextView>();
+        private float _touchStartX, _touchStartY;
+        private bool _hasSwiped;
+        private ImageView _headerUpdateBtn;
+
+        protected override void OnCreate(Bundle savedInstanceState)
+        {
+            base.OnCreate(savedInstanceState);
+            ChibiBitmapHelper.ClearCache();
+            _prefs = GetSharedPreferences("QuanGiaPrefs", FileCreationMode.Private);
+            if (Build.VERSION.SdkInt >= BuildVersionCodes.Lollipop)
+            {
+                Window.SetStatusBarColor(Color.Rgb(242, 244, 248));
+                if (Build.VERSION.SdkInt >= BuildVersionCodes.M) Window.DecorView.SystemUiFlags = SystemUiFlags.LightStatusBar;
+            }
+            var root = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            root.SetFitsSystemWindows(true); root.SetBackgroundColor(Color.Rgb(242, 244, 248));
+            var header = new LinearLayout(this) { Orientation = Orientation.Horizontal }; header.SetGravity(GravityFlags.CenterVertical); header.SetPadding(36, 44, 32, 12);
+            var tvTitle = new TextView(this) { Text = "QU\u1EA2N L\u00DD L\u1ECBCH 2026", LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) };
+            tvTitle.SetTextSize(Android.Util.ComplexUnitType.Sp, 22); tvTitle.SetTextColor(Color.Rgb(15, 23, 42)); tvTitle.SetTypeface(null, TypefaceStyle.Bold);
+            _headerUpdateBtn = BuildCartoonUpdateBtn(92, 54); _headerUpdateBtn.Visibility = ViewStates.Gone;
+            _headerUpdateBtn.Click += async (s, e) => await CheckAppUpdateAsync(false);
+            header.AddView(tvTitle); header.AddView(_headerUpdateBtn); root.AddView(header);
+            _pinnedTopBox = new LinearLayout(this) { Orientation = Orientation.Vertical }; _pinnedTopBox.SetPadding(28, 0, 28, 4); root.AddView(_pinnedTopBox);
+            var scroll = new ScrollView(this) { LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1f) };
+            _contentBox = new LinearLayout(this) { Orientation = Orientation.Vertical }; _contentBox.SetPadding(28, 8, 28, 32); scroll.AddView(_contentBox); root.AddView(scroll);
+            var nav = new LinearLayout(this) { Orientation = Orientation.Horizontal }; nav.SetBackgroundColor(Color.White); nav.SetPadding(16, 14, 16, 24);
+            string[] tabs = { "\U0001F4C5 L\u1ECACH NG\u00C0Y", "\U0001F5D3 L\u1ECACH TH\u00C1NG", "\u2699 TI\u1EC6N \u00CDCH" };
+            _tabLabels.Clear();
+            for (int i = 0; i < 3; i++)
+            {
+                int idx = i;
+                var box = new LinearLayout(this) { Orientation = Orientation.Horizontal, LayoutParameters = new LinearLayout.LayoutParams(0, 96, 1f) { LeftMargin = 6, RightMargin = 6 } }; box.SetGravity(GravityFlags.Center);
+                var tv = new TextView(this) { Text = tabs[i], Gravity = GravityFlags.Center, LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent) };
+                tv.SetTextSize(Android.Util.ComplexUnitType.Sp, 14f); tv.SetTypeface(null, TypefaceStyle.Bold);
+                box.AddView(tv); box.Click += (s, e) => { _currentTab = idx; _settingsPage = 0; RenderScreen(); };
+                _tabLabels.Add(tv); nav.AddView(box);
+            }
+            root.AddView(nav); SetContentView(root);
+            if (Build.VERSION.SdkInt >= BuildVersionCodes.M) RequestPermissions(new[] { Android.Manifest.Permission.AccessCoarseLocation }, 99);
+            _sensorMgr = (SensorManager)GetSystemService(SensorService); RenderScreen();
+            _contentBox.PostDelayed(() => { try { System.Threading.Tasks.Task.Run(() => FridayWidgetProvider.RefreshAll(this, false)); FridayWidgetProvider.ScheduleExactNextMinute(this); } catch { } }, 500);
+        }
+
+        public override bool DispatchTouchEvent(MotionEvent ev)
+        {
+            if ((_currentTab == 0 || _currentTab == 1) && ev != null)
+            {
+                if (ev.Action == MotionEventActions.Down) { _touchStartX = ev.GetX(); _touchStartY = ev.GetY(); _hasSwiped = false; }
+                else if (ev.Action == MotionEventActions.Move && !_hasSwiped)
+                {
+                    float dx = ev.GetX() - _touchStartX, dy = ev.GetY() - _touchStartY;
+                    if (Math.Abs(dx) > 120 && Math.Abs(dx) > Math.Abs(dy) * 1.4f) { _hasSwiped = true; if (_currentTab == 0) _selectedDate = dx < 0 ? _selectedDate.AddMonths(1) : _selectedDate.AddMonths(-1); else _viewYear += (dx < 0 ? 1 : -1); RenderScreen(); return true; }
+                }
+                else if (ev.Action == MotionEventActions.Up && _hasSwiped) return true;
+            }
+            return base.DispatchTouchEvent(ev);
+        }
+
+        public override void OnBackPressed() { if (_currentTab == 2 && _settingsPage > 0) { _settingsPage = 0; RenderScreen(); return; } if (_currentTab != 0) { _currentTab = 0; RenderScreen(); return; } base.OnBackPressed(); }
+        protected override void OnResume() { base.OnResume(); _sensorMgr?.RegisterListener(this, _sensorMgr.GetDefaultSensor(SensorType.Accelerometer), SensorDelay.Ui); }
+        protected override void OnPause() { base.OnPause(); _sensorMgr?.UnregisterListener(this); }
+        public void OnAccuracyChanged(Sensor sensor, SensorStatus accuracy) { }
+        public void OnSensorChanged(SensorEvent e) { if (_currentTab == 0 && e.Sensor.Type == SensorType.Accelerometer && Math.Sqrt(e.Values[0]*e.Values[0]+e.Values[1]*e.Values[1]+e.Values[2]*e.Values[2]) > 22 && Java.Lang.JavaSystem.CurrentTimeMillis() - _lastShake > 1500) { _lastShake = Java.Lang.JavaSystem.CurrentTimeMillis(); DrawFortuneStick(); }
+            _ = CheckAppUpdateAsync(true);
+        }
+
+        private async System.Threading.Tasks.Task CheckAppUpdateAsync(bool silent)
+        {
+            if (!silent) Toast.MakeText(this, "\u0110ang ki\u1EC3m tra phi\u00EAn b\u1EA3n m\u1EDBi...", ToastLength.Short)?.Show();
+            try
+            {
+                var pkg = PackageManager.GetPackageInfo(PackageName, 0);
+                long curBuild = Build.VERSION.SdkInt >= BuildVersionCodes.P ? pkg.LongVersionCode : pkg.VersionCode;
+                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+                http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Mozilla/5.0");
+                string ghBase = "https://github" + ".com/nnthien03/QuanLyLich2026/releases";
+                using var resp = await http.GetAsync(ghBase + "/latest");
+                string finalUrl = (resp.RequestMessage?.RequestUri?.ToString() ?? "").TrimEnd('/');
+                string rawTag = finalUrl.Contains("/tag/") ? finalUrl.Substring(finalUrl.LastIndexOf("/tag/") + 5) : "";
+                if (string.IsNullOrWhiteSpace(rawTag))
+                {
+                    if (!silent) ShowPrettyUpdateDialog("Kh\u00F4ng t\u00ECm th\u1EA5y b\u1EA3n ph\u00E1t h\u00E0nh", "\u26A0\uFE0F CH\u01AFA C\u00D3 RELEASE", "Ch\u01B0a t\u00ECm th\u1EA5y b\u1EA3n c\u1EADp nh\u1EADt n\u00E0o tr\u00EAn GitHub Releases.", false, null);
+                    return;
+                }
+                string tag = rawTag.TrimStart('v', 'V');
+                string[] parts = tag.Split("-b");
+                string rDisp = parts[0];
+                long rBuild = parts.Length > 1 && long.TryParse(parts[1], out var b) ? b : 0;
+                bool hasNew = rBuild > 0 ? (rBuild > curBuild) : (rDisp != pkg.VersionName);
+                string apkUrl = $"{ghBase}/download/{rawTag}/QuanLyLich_2026.apk";
+
+                if (!hasNew)
+                {
+                    if (!silent) ShowPrettyUpdateDialog("\u0110\u00E3 c\u1EADp nh\u1EADt b\u1EA3n m\u1EDBi nh\u1EA5t", $"\u2705 PHI\u00CAN B\u1EA2N v{pkg.VersionName} (Build {curBuild})", "\u1EE8ng d\u1EE5ng Qu\u1EA3n L\u00FD L\u1ECBch 2026 c\u1EE7a b\u1EA1n \u0111ang \u1EDF phi\u00EAn b\u1EA3n m\u1EDBi nh\u1EA5t, kh\u00F4ng c\u1EA7n c\u1EADp nh\u1EADt th\u00EAm.", false, null);
+                    return;
+                }
+
+                if (_headerUpdateBtn != null) _headerUpdateBtn.Visibility = ViewStates.Visible;
+                string newLabel = rBuild > 0 ? $"v{rDisp} (Build {rBuild})" : $"v{tag}";
+                ShowPrettyUpdateDialog(
+                    "\U0001F389 C\u00F3 phi\u00EAn b\u1EA3n m\u1EDBi!",
+                    $"\u2B06\uFE0F v{pkg.VersionName} (Build {curBuild}) \u2192 {newLabel}",
+                    "\u0110\u00E3 c\u00F3 b\u1EA3n n\u00E2ng c\u1EA5p m\u1EDBi tr\u00EAn GitHub. B\u1EA5m C\u1EADp nh\u1EADt ngay \u0111\u1EC3 t\u1EA3i v\u00E0 c\u00E0i \u0111\u1EB7t t\u1EF1 \u0111\u1ED9ng!",
+                    true,
+                    async () =>
+                    {
+                        try
+                        {
+                            Toast.MakeText(this, $"\u0110ang t\u1EA3i {newLabel}...", ToastLength.Long)?.Show();
+                            using var dlHttp = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+                            dlHttp.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Mozilla/5.0");
+                            byte[] bytes = await dlHttp.GetByteArrayAsync(apkUrl);
+                            var apkFile = new Java.IO.File(CacheDir, "update.apk");
+                            if (apkFile.Exists()) apkFile.Delete();
+                            System.IO.File.WriteAllBytes(apkFile.AbsolutePath, bytes);
+                            var uri = AndroidX.Core.Content.FileProvider.GetUriForFile(this, "com.tomk.quanlylich2026.fileprovider", apkFile);
+                            var intent = new Intent(Intent.ActionView);
+                            intent.SetDataAndType(uri, "application/vnd.android.package-archive");
+                            intent.AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.NewTask);
+                            StartActivity(intent);
+                        }
+                        catch (Exception ex) { ShowAlert("L\u1ED7i t\u1EA3i c\u1EADp nh\u1EADt", ex.Message); }
+                    });
+            }
+            catch (Exception ex) { if (!silent) ShowAlert("L\u1ED7i ki\u1EC3m tra c\u1EADp nh\u1EADt", ex.Message); }
+        }
+
+        private void RenderScreen()
+        {
+            for (int i = 0; i < _tabLabels.Count; i++) { _tabLabels[i].SetTextColor(i == _currentTab ? Color.Rgb(29, 78, 216) : Color.Rgb(100, 116, 139)); var pill = new GradientDrawable(); pill.SetColor(i == _currentTab ? Color.Rgb(239, 246, 255) : Color.Transparent); pill.SetCornerRadius(24f); _tabLabels[i].Background = pill; }
+            _pinnedTopBox.RemoveAllViews(); _contentBox.RemoveAllViews();
+            if (_currentTab == 0) RenderDayTab(); else if (_currentTab == 1) RenderMonthTab(); else RenderSettingsTab();
+        }
+
+        private void RenderDayTab()
+        {
+            var sel = _selectedDate; var lunar = LunarCalendarHelper.SolarToLunar(sel);
+            string[] thu = { "CH\u1EE6 NH\u1EACT", "TH\u1EE8 HAI", "TH\u1EE8 BA", "TH\u1EE8 T\u01AF", "TH\u1EE8 N\u0102M", "TH\u1EE8 S\u00C1U", "TH\u1EE8 B\u1EA2Y" };
+            var blocCard = MakeWhiteCard(); blocCard.SetPadding(0, 0, 0, 24);
+            var topStrip = new LinearLayout(this) { Orientation = Orientation.Horizontal }; topStrip.SetPadding(28, 18, 28, 18);
+            var gdTop = new GradientDrawable(GradientDrawable.Orientation.LeftRight, new int[] { Color.Rgb(30, 64, 175), Color.Rgb(37, 99, 235) });
+            gdTop.SetCornerRadii(new float[] { 30f, 30f, 30f, 30f, 0f, 0f, 0f, 0f }); topStrip.Background = gdTop;
+            var tvMth = new TextView(this) { Text = $"TH\u00C1NG {sel.Month} / {sel.Year}", LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) };
+            tvMth.SetTextSize(Android.Util.ComplexUnitType.Sp, 15f); tvMth.SetTextColor(Color.White); tvMth.SetTypeface(null, TypefaceStyle.Bold);
+            string tagTxt = (lunar.Day == 15) ? "\U0001F315 NG\u00C0Y R\u1EB0M" : (lunar.Day == 1 ? "\U0001F311 M\u00D9NG 1" : (sel.Date == DateTime.Now.Date ? "\u2728 H\u00D4M NAY" : "L\u1ECACH V\u1EA0N NI\u00CAN"));
+            var tvTag = new TextView(this) { Text = tagTxt }; tvTag.SetTextSize(Android.Util.ComplexUnitType.Sp, 13f); tvTag.SetTextColor(Color.Rgb(253, 224, 71)); tvTag.SetTypeface(null, TypefaceStyle.Bold);
+            topStrip.AddView(tvMth); topStrip.AddView(tvTag); blocCard.AddView(topStrip);
+
+            var bodyBloc = new LinearLayout(this) { Orientation = Orientation.Vertical }; bodyBloc.SetPadding(24, 16, 24, 0);
+            AddCenteredText(bodyBloc, thu[(int)sel.DayOfWeek], 15.5f, sel.DayOfWeek == DayOfWeek.Sunday ? Color.Rgb(220, 38, 38) : Color.Rgb(29, 78, 216), true);
+
+            var dayRow = new LinearLayout(this) { Orientation = Orientation.Horizontal }; dayRow.SetGravity(GravityFlags.Center);
+            var tvDecL = new TextView(this) { Text = "\u2740" }; tvDecL.SetTextSize(Android.Util.ComplexUnitType.Sp, 22); tvDecL.SetTextColor(Color.Rgb(147, 197, 253)); tvDecL.SetPadding(0, 0, 24, 0);
+            var tvDay = new TextView(this) { Text = sel.Day.ToString(), Gravity = GravityFlags.Center };
+            tvDay.SetTextSize(Android.Util.ComplexUnitType.Sp, 84); tvDay.SetTextColor(sel.DayOfWeek == DayOfWeek.Sunday ? Color.Rgb(220, 38, 38) : Color.Rgb(15, 23, 42)); tvDay.SetTypeface(null, TypefaceStyle.Bold);
+            var tvDecR = new TextView(this) { Text = "\u2740" }; tvDecR.SetTextSize(Android.Util.ComplexUnitType.Sp, 22); tvDecR.SetTextColor(Color.Rgb(147, 197, 253)); tvDecR.SetPadding(24, 0, 0, 0);
+            dayRow.AddView(tvDecL); dayRow.AddView(tvDay); dayRow.AddView(tvDecR); bodyBloc.AddView(dayRow);
+
+            var infoSplit = new LinearLayout(this) { Orientation = Orientation.Horizontal }; infoSplit.SetPadding(0, 10, 0, 10);
+            var gdSplit = new GradientDrawable(); gdSplit.SetColor(Color.Rgb(248, 250, 252)); gdSplit.SetCornerRadius(22f); gdSplit.SetStroke(2, Color.Rgb(226, 232, 240));
+            infoSplit.Background = gdSplit;
+
+            var colL = new LinearLayout(this) { Orientation = Orientation.Vertical, LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) }; colL.SetPadding(12, 12, 12, 12);
+            AddCenteredText(colL, "\u00C2M L\u1ECACH", 10.5f, Color.Rgb(100, 116, 139), true);
+            AddCenteredText(colL, $"{lunar.Day} / {lunar.Month}", 18f, Color.Rgb(29, 78, 216), true);
+
+            var vDiv = new View(this) { LayoutParameters = new LinearLayout.LayoutParams(2, ViewGroup.LayoutParams.MatchParent) { TopMargin = 14, BottomMargin = 14 } }; vDiv.SetBackgroundColor(Color.Rgb(226, 232, 240));
+
+            var colR = new LinearLayout(this) { Orientation = Orientation.Vertical, LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1.3f) }; colR.SetPadding(12, 12, 12, 12);
+            AddCenteredText(colR, $"N\u0103m {LunarCalendarHelper.GetCanChiYear(lunar.Year)}", 12.5f, Color.Rgb(30, 41, 59), true);
+            AddCenteredText(colR, $"Ng\u00E0y {LunarCalendarHelper.GetCanChiDay(sel)}", 12.5f, Color.Rgb(71, 85, 105), true);
+
+            infoSplit.AddView(colL); infoSplit.AddView(vDiv); infoSplit.AddView(colR); bodyBloc.AddView(infoSplit);
+            AddCenteredText(bodyBloc, $"\u23F0 Gi\u1EDD Ho\u00E0ng \u0110\u1EA1o: {LunarCalendarHelper.GetHoangDaoHours(sel)}", 11.5f, Color.Rgb(71, 85, 105), false);
+            AddPillBadge(bodyBloc, $"\u2728 Ti\u1EBFt {LunarCalendarHelper.GetTietKhi(sel)} \u2022 Ng\u00E0y Ho\u00E0ng \u0110\u1EA1o (T\u1ED1t)", Color.Rgb(236, 253, 245), Color.Rgb(5, 150, 105));
+            blocCard.AddView(bodyBloc); _contentBox.AddView(blocCard);
+
+            var calCard = MakeWhiteCard();
+            var calTop = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            var tvYm = new TextView(this) { Text = $"{sel.Year}/{sel.Month:00}", LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) };
+            tvYm.SetTextSize(Android.Util.ComplexUnitType.Sp, 18); tvYm.SetTextColor(Color.Rgb(15, 23, 42)); tvYm.SetTypeface(null, TypefaceStyle.Bold);
+            var btnTd = MakeChipBtn("H\u00D4M NAY", Color.Rgb(239, 246, 255), Color.Rgb(29, 78, 216)); btnTd.Click += (s, e) => { _selectedDate = DateTime.Now.Date; RenderScreen(); };
+            calTop.AddView(tvYm); calTop.AddView(btnTd); calCard.AddView(calTop);
+
+            var dowRow = new LinearLayout(this) { Orientation = Orientation.Horizontal }; dowRow.SetPadding(0, 12, 0, 6);
+            foreach (var dw in new[] { "T2", "T3", "T4", "T5", "T6", "T7", "CN" }) { var td = new TextView(this) { Text = dw, Gravity = GravityFlags.Center, LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) }; td.SetTextSize(Android.Util.ComplexUnitType.Sp, 13.5f); td.SetTextColor(Color.Rgb(29, 78, 216)); td.SetTypeface(null, TypefaceStyle.Bold); dowRow.AddView(td); }
+            calCard.AddView(dowRow);
+
+            int daysInMonth = DateTime.DaysInMonth(sel.Year, sel.Month), firstOffset = ((int)new DateTime(sel.Year, sel.Month, 1).DayOfWeek + 6) % 7;
+            for (int r = 0; r < ((firstOffset + daysInMonth + 6) / 7); r++)
+            {
+                var wRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+                for (int cIdx = 0; cIdx < 7; cIdx++)
+                {
+                    int dNum = r * 7 + cIdx - firstOffset + 1;
+                    var cell = new LinearLayout(this) { Orientation = Orientation.Vertical, LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) }; cell.SetPadding(4, 10, 4, 10);
+                    if (dNum >= 1 && dNum <= daysInMonth)
+                    {
+                        var dt = new DateTime(sel.Year, sel.Month, dNum); var lu = LunarCalendarHelper.SolarToLunar(dt); bool isSel = dt.Date == sel.Date;
+                        if (isSel) { var bg = new GradientDrawable(); bg.SetColor(Color.Rgb(29, 78, 216)); bg.SetCornerRadius(20f); cell.Background = bg; }
+                        var t1 = new TextView(this) { Text = dNum.ToString(), Gravity = GravityFlags.Center }; t1.SetTextSize(Android.Util.ComplexUnitType.Sp, 15.5f); t1.SetTextColor(isSel ? Color.White : Color.Rgb(30, 41, 59)); t1.SetTypeface(null, TypefaceStyle.Bold);
+                        var t2 = new TextView(this) { Text = lu.Day == 1 ? $"1/{lu.Month}" : lu.Day.ToString(), Gravity = GravityFlags.Center }; t2.SetTextSize(Android.Util.ComplexUnitType.Sp, 11.5f); t2.SetTextColor(isSel ? Color.Rgb(219, 234, 254) : (lu.Day == 1 || lu.Day == 15 ? Color.Rgb(220, 38, 38) : Color.Rgb(148, 163, 184)));
+                        cell.AddView(t1); cell.AddView(t2); cell.Click += (s, e) => { _selectedDate = dt; RenderScreen(); };
+                    }
+                    wRow.AddView(cell);
+                }
+                calCard.AddView(wRow);
+            }
+            _contentBox.AddView(calCard);
+
+            var gRow1 = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            gRow1.AddView(MakeFeatureTile("\uD83C\uDF3F", "M\u1EC7nh Qu\u00FD M\u00F9i", "\u00C1p m\u00E0u may m\u1EAFn", Color.Rgb(5, 150, 105), () => { _prefs.Edit().PutInt("bg_color", Color.Rgb(209, 250, 229)).Apply(); FridayWidgetProvider.RefreshAll(this, false); Toast.MakeText(this, "\u0110\u00E3 \u00E1p m\u00E0u h\u1EE3p m\u1EC7nh!", ToastLength.Short)?.Show(); }));
+            gRow1.AddView(MakeFeatureTile("\uD83C\uDF8B", "Gieo Qu\u1EBB X\u0103m", "L\u1EAFc m\u00E1y ho\u1EB7c ch\u1EA1m", Color.Rgb(220, 38, 38), () => DrawFortuneStick()));
+            _contentBox.AddView(gRow1);
+
+            var gRow2 = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            gRow2.AddView(MakeFeatureTile("\uD83C\uDF5C", "G\u1EE3i \u00DD M\u00F3n Ngon", "AI ch\u1ECDn theo gi\u1EDD", Color.Rgb(234, 88, 12), () => ShowSmartFoodPicker()));
+            gRow2.AddView(MakeFeatureTile("\uD83D\uDEF5", "V\u1ECB Tr\u00ED G\u1EEDi Xe", _prefs.GetString("parking_spot", "Ch\u1EA1m \u0111\u1EC3 l\u01B0u ch\u1ED7"), Color.Rgb(29, 78, 216), () => PromptInput("V\u1ECB Tr\u00ED G\u1EEDi Xe", "H\u1EA7m B2 C\u1ED9t G14", val => { _prefs.Edit().PutString("parking_spot", $"{val} ({DateTime.Now:HH:mm})").Apply(); RenderScreen(); })));
+            _contentBox.AddView(gRow2);
+        }
+
+        private void RenderMonthTab()
+        {
+            var now = DateTime.Now.Date; var yearCard = MakeWhiteCard();
+            var topBar = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            var tvYear = new TextView(this) { Text = _viewYear.ToString(), LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) };
+            tvYear.SetTextSize(Android.Util.ComplexUnitType.Sp, 26); tvYear.SetTextColor(Color.Rgb(15, 23, 42)); tvYear.SetTypeface(null, TypefaceStyle.Bold);
+            var bNow = MakeChipBtn("H\u00D4M NAY", Color.Rgb(239, 246, 255), Color.Rgb(29, 78, 216)); bNow.Click += (s, e) => { _viewYear = now.Year; _selectedDate = now; _currentTab = 0; RenderScreen(); };
+            topBar.AddView(tvYear); topBar.AddView(bNow); yearCard.AddView(topBar);
+            for (int r = 0; r < 4; r++)
+            {
+                var rowBox = new LinearLayout(this) { Orientation = Orientation.Horizontal }; rowBox.SetPadding(0, 12, 0, 6);
+                for (int col = 0; col < 3; col++)
+                {
+                    int m = r * 3 + col + 1; bool isCurM = (_viewYear == now.Year && m == now.Month);
+                    var mBox = new LinearLayout(this) { Orientation = Orientation.Vertical, LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = 4, RightMargin = 4 } }; mBox.SetPadding(8, 8, 8, 8);
+                    if (isCurM) { var gd = new GradientDrawable(); gd.SetColor(Color.Rgb(248, 250, 252)); gd.SetStroke(3, Color.Rgb(59, 130, 246)); gd.SetCornerRadius(16f); mBox.Background = gd; }
+                    var tvM = new TextView(this) { Text = $"Thg {m}" }; tvM.SetTextSize(Android.Util.ComplexUnitType.Sp, 15f); tvM.SetTextColor(isCurM ? Color.Rgb(29, 78, 216) : Color.Rgb(15, 23, 42)); tvM.SetTypeface(null, TypefaceStyle.Bold); mBox.AddView(tvM);
+                    int days = DateTime.DaysInMonth(_viewYear, m), off = ((int)new DateTime(_viewYear, m, 1).DayOfWeek + 6) % 7;
+                    for (int wr = 0; wr < 6; wr++)
+                    {
+                        var wRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+                        for (int wc = 0; wc < 7; wc++)
+                        {
+                            int dNum = wr * 7 + wc - off + 1;
+                            var td = new TextView(this) { Text = (dNum >= 1 && dNum <= days) ? dNum.ToString() : "", Gravity = GravityFlags.Center, LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) };
+                            td.SetTextSize(Android.Util.ComplexUnitType.Sp, 10f); bool isTd = (isCurM && dNum == now.Day);
+                            if (isTd) { var bgd = new GradientDrawable(); bgd.SetColor(Color.Rgb(29, 78, 216)); bgd.SetCornerRadius(12f); td.Background = bgd; td.SetTextColor(Color.White); td.SetTypeface(null, TypefaceStyle.Bold); }
+                            else td.SetTextColor((wc == 5 || wc == 6) ? Color.Rgb(59, 130, 246) : Color.Rgb(51, 65, 85));
+                            wRow.AddView(td);
+                        }
+                        mBox.AddView(wRow);
+                    }
+                    int capM = m; mBox.Click += (s, e) => { _selectedDate = new DateTime(_viewYear, capM, 1); _currentTab = 0; RenderScreen(); };
+                    rowBox.AddView(mBox);
+                }
+                yearCard.AddView(rowBox);
+            }
+            _contentBox.AddView(yearCard);
+        }
+
+        private void RenderSettingsTab()
+        {
+            var now = DateTime.Now;
+            var st = QuanGiaData.ResolveState(this, now, 80, false, _prefs.GetInt("test_slot", -1), _prefs.GetString("test_event", ""));
+            if (_settingsPage == 1 || _settingsPage == 2)
+            {
+                var prevCard = MakeWhiteCard();
+                var bgPrev = new GradientDrawable();
+                int bgCol = _prefs.GetInt("bg_color", Color.White);
+                if (bgCol == -999999) { bgPrev.SetOrientation(GradientDrawable.Orientation.LeftRight); bgPrev.SetColors(new int[] { Color.Argb(_prefs.GetInt("bg_alpha", 175), 224, 242, 254), Color.Argb(_prefs.GetInt("bg_alpha", 175), 254, 245, 228) }); } else bgPrev.SetColor(Color.Argb(_prefs.GetInt("bg_alpha", 175), Color.GetRedComponent(bgCol), Color.GetGreenComponent(bgCol), Color.GetBlueComponent(bgCol)));
+                bgPrev.SetCornerRadius(_prefs.GetFloat("bg_radius", 88f));
+                prevCard.Background = bgPrev;
+                var pRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+                var imgP = new ImageView(this) { LayoutParameters = new LinearLayout.LayoutParams(175, 175) };
+                if (st.Image != null) imgP.SetImageBitmap(st.Image);
+                pRow.AddView(imgP);
+                var pText = new LinearLayout(this) { Orientation = Orientation.Vertical, LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) };
+                var tvClock = new TextView(this) { Text = _prefs.GetInt("test_slot", -1) >= 0 ? $"{QuanGiaData.Slots[_prefs.GetInt("test_slot", 0)].Hour:00}:{QuanGiaData.Slots[_prefs.GetInt("test_slot", 0)].Minute:00}:00" : now.ToString("HH:mm:ss"), Gravity = GravityFlags.Center };
+                tvClock.SetTextSize(Android.Util.ComplexUnitType.Sp, 32f); tvClock.SetTextColor(new Color(_prefs.GetInt("col_clock", Color.Rgb(15, 23, 42)))); tvClock.SetTypeface(null, TypefaceStyle.Bold);
+                pText.AddView(tvClock);
+                var tvQ = new TextView(this) { Text = QuanGiaData.GetQuote(this, st.Category, now), Gravity = GravityFlags.Center };
+                tvQ.SetTextSize(Android.Util.ComplexUnitType.Sp, 13.5f); tvQ.SetTextColor(new Color(_prefs.GetInt("col_quote", Color.Rgb(30, 64, 175)))); tvQ.SetTypeface(null, TypefaceStyle.Bold);
+                pText.AddView(tvQ);
+                string[] thuVn = { "Ch\u1EE7 Nh\u1EADt", "Th\u1EE9 Hai", "Th\u1EE9 Ba", "Th\u1EE9 T\u01B0", "Th\u1EE9 N\u0103m", "Th\u1EE9 S\u00E1u", "Th\u1EE9 B\u1EA3y" };
+                var lu = LunarCalendarHelper.SolarToLunar(now);
+                AddCenteredText(pText, $"{thuVn[(int)now.DayOfWeek]}, {now:dd/MM} \u2022 \u00C2m {lu.Day}/{lu.Month}", 12.5f, new Color(_prefs.GetInt("col_date", Color.Rgb(15, 23, 42))), true);
+                pRow.AddView(pText); prevCard.AddView(pRow); _pinnedTopBox.AddView(prevCard);
+            }
+            if (_settingsPage > 0)
+            {
+                var btnBack = MakeChipBtn("\u2190 Quay l\u1EA1i 5 m\u1EE5c Ti\u1EC7n \u00CDch & C\u00E0i \u0110\u1EB7t", Color.Rgb(226, 232, 240), Color.Rgb(15, 23, 42));
+                btnBack.Click += (s, e) => { _settingsPage = 0; _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", "").Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); };
+                _pinnedTopBox.AddView(btnBack);
+            }
+            if (_settingsPage == 0)
+            {
+                var menuCard = MakeWhiteCard();
+                AddMenuRow(menuCard, "1. \U0001F441 Ki\u1EC3m tra & M\u00F4 ph\u1ECFng Widget", "Test nhanh 21 m\u1ED1c gi\u1EDD, 18 ng\u00E0y l\u1EC5 & ch\u1ECDn ng\u00E0y b\u1EA5t k\u1EF3", () => { _settingsPage = 1; RenderScreen(); });
+                AddMenuRow(menuCard, "2. \U0001F3A8 Giao di\u1EC7n Widget & Ghim m\u00E0n h\u00ECnh", "Ch\u1EC9nh \u0111\u1ED9 trong su\u1ED1t, bo g\u00F3c, c\u1EE1 ch\u1EEF & ghim 4x2", () => { _settingsPage = 2; RenderScreen(); });
+                AddMenuRow(menuCard, "3. \U0001F50A Th\u00F4ng b\u00E1o & Gi\u1ECDng n\u00F3i Ti\u1EBFng Vi\u1EC7t", "Gi\u1ECDng \u0111\u1ECDc TTS, ngh\u1EC9 Ch\u1EE7 Nh\u1EADt & tai nghe", () => { _settingsPage = 3; RenderScreen(); });
+                AddMenuRow(menuCard, "4. \U0001F4E6 S\u1ED5 Gi\u1ED7 \u00C2m L\u1ECBch & H\u1ED9p Th\u1EDDi Gian", "L\u01B0u ng\u00E0y gi\u1ED7/sinh nh\u1EADt \u00C2L & S\u1ED5 l\u01B0u ni\u1EC7m", () => { _settingsPage = 4; RenderScreen(); });
+                AddMenuRow(menuCard, "5. \u2139 Th\u00F4ng tin \u1EE9ng d\u1EE5ng & B\u1EA3n quy\u1EC1n", "Phi\u00EAn b\u1EA3n, ng\u00E0y c\u00E0i \u0111\u1EB7t & b\u1EA3n quy\u1EC1n TomK", () => { _settingsPage = 5; RenderScreen(); });
+                _contentBox.AddView(menuCard);
+            }
+            else if (_settingsPage == 1)
+            {
+                var card = MakeWhiteCard();
+                var topBtns = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+                var bReal = MakeChipBtn("\u21BA GI\u1EDC TH\u1EACT", Color.Rgb(254, 242, 242), Color.Rgb(220, 38, 38)); bReal.Click += (s, e) => { _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", "").Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); };
+                var bLe = MakeChipBtn("\U0001F38A TEST L\u1EC4", Color.Rgb(239, 246, 255), Color.Rgb(29, 78, 216)); bLe.Click += (s, e) => { string[] evs = { "SN_TOMK", "TET_AM", "NOEL", "TRUNG_THU", "HALLOWEEN", "QUOC_KHANH", "LE_30_4", "GIO_AM_LICH" }; _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", evs[new Random().Next(evs.Length)]).Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); };
+                var bDate = MakeChipBtn("\U0001F4C5 CH\u1ECCN NG\u00C0Y", Color.Rgb(236, 253, 245), Color.Rgb(5, 150, 105));
+                bDate.Click += (s, e) => { var d = DateTime.Now; new DatePickerDialog(this, (sender, args) => { var picked = new DateTime(args.Year, args.Month + 1, args.DayOfMonth, d.Hour, d.Minute, 0); var stP = QuanGiaData.ResolveState(this, picked, 80, false); _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", stP.Category.StartsWith("SLOT_") ? "" : stP.Category).Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); }, d.Year, d.Month - 1, d.Day).Show(); };
+                topBtns.AddView(bReal); topBtns.AddView(bLe); topBtns.AddView(bDate); card.AddView(topBtns);
+                for (int i = 0; i < QuanGiaData.Slots.Count; i++)
+                {
+                    int idx = i; var sl = QuanGiaData.Slots[i];
+                    var b = MakeChipBtn($"\u23F0 {sl.Hour:00}:{sl.Minute:00} \u2014 {sl.Title}", Color.Rgb(248, 250, 252), Color.Rgb(30, 41, 59));
+                    b.Click += (s, e) => { _prefs.Edit().PutString("test_event", "").PutInt("test_slot", idx).Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); };
+                    card.AddView(b);
+                }
+                _contentBox.AddView(card);
+            }
+
+            else if (_settingsPage == 2)
+            {
+                var card = MakeWhiteCard();
+                card.AddView(MakeActionPairRow());
+                AddColorPickerRow(card, "1. M\u00E0u N\u1EC1n Widget:", "bg_color", Color.White, new int[] { Color.White, -999999, Color.Rgb(15, 23, 42), Color.Rgb(209, 250, 229), Color.Rgb(219, 234, 254), Color.Rgb(254, 243, 199), Color.Rgb(252, 231, 243) });
+                AddColorPickerRow(card, "2. M\u00E0u Gi\u1EDD (HH:mm):", "col_clock", Color.Rgb(15, 23, 42), new int[] { Color.Rgb(15, 23, 42), Color.White, Color.Rgb(29, 78, 216), Color.Rgb(5, 150, 105), Color.Rgb(217, 119, 6), Color.Rgb(220, 38, 38) });
+                AddColorPickerRow(card, "3. M\u00E0u Gi\u00E2y (:ss):", "col_sec", Color.Rgb(220, 38, 38), new int[] { Color.Rgb(220, 38, 38), Color.Rgb(234, 88, 12), Color.Rgb(29, 78, 216), Color.Rgb(5, 150, 105), Color.Rgb(15, 23, 42), Color.White });
+                AddColorPickerRow(card, "4. M\u00E0u C\u00E2u Ch\u00E2m Ng\u00F4n:", "col_quote", Color.Rgb(30, 64, 175), new int[] { Color.Rgb(30, 64, 175), Color.Rgb(15, 23, 42), Color.White, Color.Rgb(5, 150, 105), Color.Rgb(180, 83, 9), Color.Rgb(190, 24, 93) });
+                AddColorPickerRow(card, "5. M\u00E0u Ng\u00E0y \u00C2m / D\u01B0\u01A1ng:", "col_date", Color.Rgb(15, 23, 42), new int[] { Color.Rgb(15, 23, 42), Color.White, Color.Rgb(30, 64, 175), Color.Rgb(185, 28, 28), Color.Rgb(4, 120, 87), Color.Rgb(180, 83, 9) });
+                AddSliderWithReset(card, "\u0110\u1ED9 trong su\u1ED1t n\u1EC1n:", _prefs.GetInt("bg_alpha", 175), 255, 175, v => _prefs.Edit().PutInt("bg_alpha", v).Apply());
+                AddSliderWithReset(card, "\u0110\u1ED9 bo g\u00F3c Widget:", (int)_prefs.GetFloat("bg_radius", 88f), 120, 88, v => _prefs.Edit().PutFloat("bg_radius", v).Apply());
+                AddSliderWithReset(card, "C\u1EE1 ch\u1EEF \u0110\u1ED3ng h\u1ED3 (22sp - 54sp):", (int)_prefs.GetFloat("clock_size", 38f) - 22, 32, 16, v => _prefs.Edit().PutFloat("clock_size", v + 22).Apply());
+                AddSliderWithReset(card, "C\u1EE1 ch\u1EEF Ch\u00E2m ng\u00F4n & Ng\u00E0y (11sp - 18sp):", (int)_prefs.GetFloat("sub_size", 13f) - 11, 7, 2, v => _prefs.Edit().PutFloat("sub_size", v + 11).Apply());
+                AddToggle(card, "Hi\u1EC3n th\u1ECB gi\u00E2y (:ss) tr\u00EAn \u0111\u1ED3ng h\u1ED3", "show_seconds", true);
+                card.AddView(MakeActionPairRow());
+                var bPin = MakeChipBtn("\U0001F4CC Ghim Widget 4x2 ra m\u00E0n h\u00ECnh ch\u00EDnh", Color.Rgb(239, 246, 255), Color.Rgb(29, 78, 216));
+                bPin.Click += (s, e) => { if (Build.VERSION.SdkInt >= BuildVersionCodes.O) { var awm = AppWidgetManager.GetInstance(this); if (awm != null && awm.IsRequestPinAppWidgetSupported) awm.RequestPinAppWidget(new ComponentName(this, Java.Lang.Class.FromType(typeof(FridayWidgetProvider))), null, null); } };
+                card.AddView(bPin); _contentBox.AddView(card);
+            }
+            else if (_settingsPage == 3)
+            {
+                var card = MakeWhiteCard();
+                AddToggle(card, "B\u1EADt gi\u1ECDng \u0111\u1ECDc ti\u1EBFng Vi\u1EC7t (TTS)", "voice_enabled", true);
+                AddToggle(card, "Ch\u1EC9 \u0111\u1ECDc khi \u0111eo tai nghe", "voice_headset_only", false);
+                AddToggle(card, "Ch\u1EBF \u0111\u1ED9 ngh\u1EC9 ng\u01A1i Ch\u1EE7 Nh\u1EADt", "sunday_rest", true);
+                var bT = MakeChipBtn("Nghe th\u1EED gi\u1ECDng Qu\u1EA3n L\u00FD L\u1ECBch", Color.Rgb(239, 246, 255), Color.Rgb(29, 78, 216)); bT.Click += (s, e) => QuanGiaVoiceService.SpeakNow(this, "Xin ch\u00E0o TomK, Qu\u1EA3n L\u00FD L\u1ECBch 2026 \u0111ang \u0111\u1ED3ng h\u00E0nh c\u00F9ng b\u1EA1n!", true); card.AddView(bT); _contentBox.AddView(card);
+            }
+            else if (_settingsPage == 4)
+            {
+                var card = MakeWhiteCard();
+                var bGio = MakeChipBtn("Th\u00EAm ng\u00E0y Gi\u1ED7 / Sinh nh\u1EADt \u00C2m l\u1ECBch (VD: 15/7)", Color.Rgb(254, 242, 242), Color.Rgb(220, 38, 38));
+                bGio.Click += (s, e) => PromptInput("S\u1ED5 Gi\u1ED7 \u00C2m L\u1ECBch", "VD: 15/7 Gi\u1ED7 \u00F4ng", val => { _prefs.Edit().PutString("lunar_memorials", _prefs.GetString("lunar_memorials", "") + "\n" + val).Apply(); FridayWidgetProvider.RefreshAll(this, false); });
+                var bN = MakeChipBtn($"\u0110\u1ED5i t\u00EAn x\u01B0ng h\u00F4 ({_prefs.GetString("user_name", "TomK")})", Color.Rgb(239, 246, 255), Color.Rgb(29, 78, 216)); bN.Click += (s, e) => PromptInput("\u0110\u1ED5i T\u00EAn", "Nh\u1EADp t\u00EAn", val => { _prefs.Edit().PutString("user_name", val).Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); });
+                var bC = MakeChipBtn("H\u1ED9p Th\u1EDDi Gian", Color.Rgb(245, 243, 255), Color.Rgb(109, 40, 217)); bC.Click += (s, e) => PromptInput("H\u1ED9p Th\u1EDDi Gian", "L\u1EDDi nh\u1EAFn...", val => { _prefs.Edit().PutString("time_capsules", _prefs.GetString("time_capsules", "") + $"\n[{DateTime.Now:dd/MM/yyyy}]: {val}").Apply(); });
+                var bS = MakeChipBtn("Xem S\u1ED5 Gi\u1ED7 & S\u1ED5 L\u01B0u Ni\u1EC7m", Color.Rgb(255, 247, 237), Color.Rgb(234, 88, 12)); bS.Click += (s, e) => ShowAlert("S\u1ED5 Gi\u1ED7 \u00C2L & L\u01B0u Ni\u1EC7m", "Ng\u00E0y \u00C2m l\u1ECBch:" + _prefs.GetString("lunar_memorials", " (Tr\u1ED1ng)") + "\n\nH\u1ED9p th\u1EDDi gian:" + _prefs.GetString("time_capsules", " (Tr\u1ED1ng)"));
+                card.AddView(bGio); card.AddView(bN); card.AddView(bC); card.AddView(bS); _contentBox.AddView(card);
+            }
+            else if (_settingsPage == 5)
+            {
+                var card = MakeWhiteCard();
+                var logo = new ImageView(this) { LayoutParameters = new LinearLayout.LayoutParams(150, 150) { Gravity = GravityFlags.CenterHorizontal } }; logo.SetImageResource(Resource.Drawable.app_logo); card.AddView(logo);
+                var pkg = PackageManager.GetPackageInfo(PackageName, 0);
+                var ins = DateTimeOffset.FromUnixTimeMilliseconds(pkg.FirstInstallTime).LocalDateTime;
+                var upd = DateTimeOffset.FromUnixTimeMilliseconds(pkg.LastUpdateTime).LocalDateTime;
+                AddCenteredText(card, "Qu\u1EA3n L\u00FD L\u1ECBch 2026 Pro", 17, Color.Rgb(15, 23, 42), true);
+                AddCenteredText(card, $"Phi\u00EAn b\u1EA3n: {pkg.VersionName}\nC\u00E0i \u0111\u1EB7t: {ins:dd/MM/yyyy HH:mm} \u2022 C\u1EADp nh\u1EADt: {upd:dd/MM/yyyy HH:mm}\n\u00A9 2026 Qu\u1EA3n L\u00FD L\u1ECBch \u2022 B\u1EA3n quy\u1EC1n thu\u1ED9c v\u1EC1 TomK.", 12.5f, Color.Rgb(71, 85, 105), false);
+                var bUpd = BuildCartoonUpdateBtn(156, 88);
+                ((LinearLayout.LayoutParams)bUpd.LayoutParameters).Gravity = GravityFlags.CenterHorizontal;
+                ((LinearLayout.LayoutParams)bUpd.LayoutParameters).TopMargin = 16;
+                bUpd.Click += async (s, e) => await CheckAppUpdateAsync(false);
+                card.AddView(bUpd);
+                _contentBox.AddView(card);
+            }
+        }
+
+        private async void ShowSmartFoodPicker()
+        {
+            int h = DateTime.Now.Hour; var w = await WeatherAndSunHelper.FetchWeatherAsync(this);
+            string period = h switch { >= 5 and < 10 => "B\u1EEFa S\u00E1ng", >= 10 and < 14 => "B\u1EEFa Tr\u01B0a", >= 14 and < 17 => "B\u1EEFa X\u1EBF", >= 17 and < 21 => "B\u1EEFa T\u1ED1i", _ => "B\u1EEFa Khuya" };
+            var pool = h switch
+            {
+                >= 5 and < 10 => new[] { ("Ph\u1EDF b\u00F2 t\u00E1i n\u1EA1m", "N\u01B0\u1EDBc d\u00F9ng n\u00F3ng \u0111\u00E1nh th\u1EE9c n\u0103ng l\u01B0\u1EE3ng!"), ("B\u00E1nh m\u00EC \u1ED1p la pate", "Nhanh g\u1ECDn, \u0111\u1EE7 \u0111\u1EA1m cho bu\u1ED5i s\u00E1ng!") },
+                >= 10 and < 14 => new[] { ("C\u01A1m t\u1EA5m s\u01B0\u1EDDn b\u00EC ch\u1EA3", "Ch\u1EAFc b\u1EE5ng gi\u00FAp chi\u1EC1u l\u00E0m vi\u1EC7c b\u1EC1n s\u1EE9c!"), ("B\u00FAn th\u1ECBt n\u01B0\u1EDBng ch\u1EA3 gi\u00F2", "Thanh m\u00E1t c\u1EF1c d\u1EC5 ch\u1ECBu gi\u1EEFa tr\u01B0a!") },
+                >= 14 and < 17 => new[] { ("G\u1ECFi cu\u1ED1n t\u00F4m th\u1ECBt", "X\u1EBF chi\u1EC1u \u0103n nh\u1EB9 nhi\u1EC1u rau xanh!"), ("B\u00E1nh flan caramen", "Ng\u1ECDt d\u1ECBu gi\u00FAp t\u1EC9nh t\u00E1o cu\u1ED1i chi\u1EC1u!") },
+                >= 17 and < 21 => new[] { ("Ph\u1EDF g\u00E0 ta l\u00E1 chanh", "Thanh ng\u1ECDt, \u1EA5m b\u1EE5ng d\u1EC5 ng\u1EE7!"), ("Ch\u00E1o g\u00E0 x\u00E9 phay", "Nh\u1EB9 nh\u00E0ng \u1EA5m b\u1EE5ng cho bu\u1ED5i t\u1ED1i!") },
+                _ => new[] { ("S\u1EEFa \u1EA5m pha m\u1EADt ong", "D\u1ECBu d\u1EA1 d\u00E0y v\u00E0 ng\u1EE7 s\u00E2u gi\u1EA5c!"), ("Ch\u00E1o tr\u1EAFng h\u1ED9t v\u1ECBt mu\u1ED1i", "Si\u00EAu nh\u1EB9 b\u1EE5ng tr\u01B0\u1EDBc khi ng\u1EE7!") }
+            };
+            var dlg = new Dialog(this); dlg.RequestWindowFeature((int)WindowFeatures.NoTitle); dlg.Window?.SetBackgroundDrawable(new ColorDrawable(Color.Transparent));
+            var box = MakeWhiteCard(); box.SetPadding(34, 30, 34, 30);
+            AddCenteredText(box, $"AI G\u1EE3i \u00DD {period} ({DateTime.Now:HH:mm})", 17.5f, Color.Rgb(15, 23, 42), true);
+            AddCenteredText(box, $"Th\u1EDDi ti\u1EBFt {w.Temp:0}\u00B0C \u2022 Ph\u00E2n t\u00EDch cho TomK", 11.5f, Color.Rgb(29, 78, 216), true);
+            var tvRes = new TextView(this) { Gravity = GravityFlags.Center }; var bgR = new GradientDrawable(); bgR.SetColor(Color.Rgb(255, 247, 237)); bgR.SetCornerRadius(24f); tvRes.Background = bgR; tvRes.SetTextColor(Color.Rgb(234, 88, 12)); tvRes.SetTextSize(Android.Util.ComplexUnitType.Sp, 18); tvRes.SetTypeface(null, TypefaceStyle.Bold); tvRes.SetPadding(20, 26, 20, 26); box.AddView(tvRes);
+            var tvWhy = new TextView(this) { Gravity = GravityFlags.Center }; tvWhy.SetTextSize(Android.Util.ComplexUnitType.Sp, 14f); tvWhy.SetTextColor(Color.Rgb(71, 85, 105)); tvWhy.SetPadding(8, 8, 8, 18); box.AddView(tvWhy);
+            var btnRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            var bSpin = MakeChipBtn("\u0110\u1ED5i m\u00F3n kh\u00E1c", Color.Rgb(239, 246, 255), Color.Rgb(29, 78, 216)); bSpin.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
+            var bOk = MakeChipBtn("Ch\u1ED1t \u0111\u01A1n!", Color.Rgb(236, 253, 245), Color.Rgb(5, 150, 105)); bOk.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f); bOk.Click += (s, e) => dlg.Dismiss();
+            btnRow.AddView(bSpin); btnRow.AddView(bOk); box.AddView(btnRow);
+            var rnd = new Random(); Action spin = () => { bSpin.Enabled = false; tvWhy.Text = "AI \u0111ang ph\u00E2n t\u00EDch..."; for (int s = 0; s < 9; s++) { int cs = s; tvRes.PostDelayed(() => { var p = pool[rnd.Next(pool.Length)]; tvRes.Text = p.Item1; if (cs == 8) { tvWhy.Text = p.Item2; bSpin.Enabled = true; tvRes.PerformHapticFeedback(FeedbackConstants.KeyboardTap); } }, s * 75); } };
+            bSpin.Click += (s, e) => spin(); dlg.SetContentView(box); dlg.Window?.SetLayout((int)(Resources.DisplayMetrics.WidthPixels * 0.88), ViewGroup.LayoutParams.WrapContent); dlg.Show(); spin();
+        }
+
+        private void DrawFortuneStick()
+        {
+            var pool = new[] { ("Qu\u1EBB \u0110\u1EA1i C\u00E1t \u2022 S\u1ED1 01", "M\u1ECDi d\u1EF1 \u0111\u1ECBnh h\u00F4m nay \u0111\u1EC1u hanh th\u00F4ng, qu\u00FD nh\u00E2n ph\u00F9 tr\u1EE3!"), ("Qu\u1EBB Th\u01B0\u1EE3ng C\u00E1t \u2022 S\u1ED1 08", "T\u00E0i l\u1ED9c g\u00F5 c\u1EEFa, tinh th\u1EA7n ph\u01A1i ph\u1EDBi, g\u1EB7p nhi\u1EC1u may m\u1EAFn!"), ("Qu\u1EBB Trung C\u00E1t \u2022 S\u1ED1 16", "T\u00E2m t\u0129nh v\u1EA1n s\u1EF1 an, ki\u00EAn tr\u00EC s\u1EBD g\u1EB7t h\u00E1i th\u00E0nh qu\u1EA3 x\u1EE9ng \u0111\u00E1ng!") };
+            var dlg = new Dialog(this); dlg.RequestWindowFeature((int)WindowFeatures.NoTitle); dlg.Window?.SetBackgroundDrawable(new ColorDrawable(Color.Transparent));
+            var box = MakeWhiteCard(); box.SetPadding(34, 30, 34, 30);
+            AddCenteredText(box, "\U0001F38B Gieo Qu\u1EBB X\u0103m Linh \u1EE8ng", 18f, Color.Rgb(15, 23, 42), true);
+            var tvTube = new TextView(this) { Text = "\U0001F38B", Gravity = GravityFlags.Center }; tvTube.SetTextSize(Android.Util.ComplexUnitType.Sp, 46); box.AddView(tvTube);
+            var tvTitle = new TextView(this) { Gravity = GravityFlags.Center }; var bgT = new GradientDrawable(); bgT.SetColor(Color.Rgb(254, 242, 242)); bgT.SetCornerRadius(24f); tvTitle.Background = bgT; tvTitle.SetTextColor(Color.Rgb(220, 38, 38)); tvTitle.SetTextSize(Android.Util.ComplexUnitType.Sp, 17); tvTitle.SetTypeface(null, TypefaceStyle.Bold); tvTitle.SetPadding(20, 20, 20, 20); box.AddView(tvTitle);
+            var tvDesc = new TextView(this) { Gravity = GravityFlags.Center }; tvDesc.SetTextSize(Android.Util.ComplexUnitType.Sp, 13f); tvDesc.SetTextColor(Color.Rgb(51, 65, 85)); tvDesc.SetPadding(8, 10, 8, 18); box.AddView(tvDesc);
+            var btnRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+            var bAgain = MakeChipBtn("X\u00F3c L\u1EA1i Qu\u1EBB", Color.Rgb(254, 242, 242), Color.Rgb(220, 38, 38)); bAgain.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f);
+            var bClose = MakeChipBtn("Nh\u1EADn Qu\u1EBB", Color.Rgb(236, 253, 245), Color.Rgb(5, 150, 105)); bClose.LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f); bClose.Click += (s, e) => dlg.Dismiss();
+            btnRow.AddView(bAgain); btnRow.AddView(bClose); box.AddView(btnRow);
+            var rnd = new Random(); Action shake = () => { bAgain.Enabled = false; tvDesc.Text = "\u0110ang x\u00F3c \u1ED1ng x\u0103m xin qu\u1EBB..."; for (int s = 0; s < 10; s++) { int cs = s; tvTube.PostDelayed(() => { tvTube.Rotation = (cs % 2 == 0) ? -18f : 18f; var p = pool[rnd.Next(pool.Length)]; tvTitle.Text = p.Item1; if (cs == 9) { tvTube.Rotation = 0f; tvDesc.Text = p.Item2; bAgain.Enabled = true; tvTube.PerformHapticFeedback(FeedbackConstants.LongPress); _prefs.Edit().PutString("last_fortune", $"{DateTime.Now:dd/MM}: {p.Item1}").Apply(); } }, s * 75); } };
+            bAgain.Click += (s, e) => shake(); dlg.SetContentView(box); dlg.Window?.SetLayout((int)(Resources.DisplayMetrics.WidthPixels * 0.90), ViewGroup.LayoutParams.WrapContent); dlg.Show(); shake();
+        }
+
+        private LinearLayout MakeFeatureTile(string icon, string title, string sub, Color accent, Action onClick) { var t = new LinearLayout(this) { Orientation = Orientation.Vertical, LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) { LeftMargin = 6, RightMargin = 6, TopMargin = 6, BottomMargin = 6 } }; var gd = new GradientDrawable(); gd.SetColor(Color.White); gd.SetCornerRadius(28f); gd.SetStroke(2, Color.Rgb(226, 232, 240)); t.Background = gd; t.SetPadding(22, 20, 22, 20); var tvI = new TextView(this) { Text = icon }; tvI.SetTextSize(Android.Util.ComplexUnitType.Sp, 24); var tvT = new TextView(this) { Text = title }; tvT.SetTextSize(Android.Util.ComplexUnitType.Sp, 15.5f); tvT.SetTextColor(Color.Rgb(15, 23, 42)); tvT.SetTypeface(null, TypefaceStyle.Bold); var tvS = new TextView(this) { Text = sub }; tvS.SetTextSize(Android.Util.ComplexUnitType.Sp, 13f); tvS.SetTextColor(accent); tvS.SetTypeface(null, TypefaceStyle.Bold); t.AddView(tvI); t.AddView(tvT); t.AddView(tvS); t.Click += (s, e) => onClick(); return t; }
+        private void AddMenuRow(ViewGroup p, string title, string sub, Action onClick) { var r = new LinearLayout(this) { Orientation = Orientation.Horizontal }; r.SetPadding(8, 22, 8, 22); var c = new LinearLayout(this) { Orientation = Orientation.Vertical, LayoutParameters = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f) }; var t1 = new TextView(this) { Text = title }; t1.SetTextSize(Android.Util.ComplexUnitType.Sp, 16f); t1.SetTextColor(Color.Rgb(15, 23, 42)); t1.SetTypeface(null, TypefaceStyle.Bold); var t2 = new TextView(this) { Text = sub }; t2.SetTextSize(Android.Util.ComplexUnitType.Sp, 13f); t2.SetTextColor(Color.Rgb(100, 116, 139)); c.AddView(t1); c.AddView(t2); r.AddView(c); r.Click += (s, e) => onClick(); p.AddView(r); }
+        private LinearLayout MakeWhiteCard() { var c = new LinearLayout(this) { Orientation = Orientation.Vertical }; var gd = new GradientDrawable(); gd.SetColor(Color.White); gd.SetCornerRadius(32f); gd.SetStroke(2, Color.Rgb(226, 232, 240)); c.Background = gd; c.SetPadding(26, 24, 26, 24); var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent); lp.SetMargins(0, 10, 0, 14); c.LayoutParameters = lp; return c; }
+        private void AddCenteredText(ViewGroup p, string text, float size, Color color, bool bold) { var tv = new TextView(this) { Text = text, Gravity = GravityFlags.Center, LayoutParameters = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) }; tv.SetTextSize(Android.Util.ComplexUnitType.Sp, size); tv.SetTextColor(color); if (bold) tv.SetTypeface(null, TypefaceStyle.Bold); tv.SetPadding(0, 4, 0, 6); p.AddView(tv); }
+        private void AddPillBadge(ViewGroup p, string text, Color bg, Color fg) { var tv = new TextView(this) { Text = text, Gravity = GravityFlags.Center }; var gd = new GradientDrawable(); gd.SetColor(bg); gd.SetCornerRadius(24f); tv.Background = gd; tv.SetTextColor(fg); tv.SetTextSize(Android.Util.ComplexUnitType.Sp, 15f); tv.SetTypeface(null, TypefaceStyle.Bold); tv.SetPadding(24, 12, 24, 12); var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent); lp.SetMargins(0, 8, 0, 8); tv.LayoutParameters = lp; p.AddView(tv); }
+        private TextView MakeChipBtn(string text, Color bg, Color fg) { var tv = new TextView(this) { Text = text, Gravity = GravityFlags.Center }; var gd = new GradientDrawable(); gd.SetColor(bg); gd.SetCornerRadius(20f); gd.SetStroke(2, Color.Rgb(226, 232, 240)); tv.Background = gd; tv.SetTextColor(fg); tv.SetTextSize(Android.Util.ComplexUnitType.Sp, 13.5f); tv.SetTypeface(null, TypefaceStyle.Bold); tv.SetPadding(18, 14, 18, 14); var lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent); lp.SetMargins(6, 6, 6, 6); tv.LayoutParameters = lp; return tv; }
+        private void AddSlider(ViewGroup p, string label, int cur, int max, Action<int> onVal) { var tv = new TextView(this) { Text = label }; tv.SetTextSize(Android.Util.ComplexUnitType.Sp, 14f); tv.SetTextColor(Color.Rgb(51, 65, 85)); tv.SetPadding(0, 12, 0, 4); p.AddView(tv); var sb = new SeekBar(this) { Max = max, Progress = Math.Clamp(cur, 0, max) }; sb.StopTrackingTouch += (s, e) => onVal(sb.Progress); p.AddView(sb); }
+        private void AddToggle(ViewGroup p, string label, string key, bool def) { var sw = new Switch(this) { Text = label, Checked = _prefs.GetBoolean(key, def) }; sw.SetTextColor(Color.Rgb(30, 41, 59)); sw.SetPadding(4, 14, 4, 14); sw.CheckedChange += (s, e) => { _prefs.Edit().PutBoolean(key, e.IsChecked).Apply(); FridayWidgetProvider.RefreshAll(this, false); }; p.AddView(sw); }
+        private void ShowAlert(string title, string msg) => new AlertDialog.Builder(this).SetTitle(title).SetMessage(msg).SetPositiveButton("\u0110\u00F3ng", (s, e) => { }).Show();
+        private void PromptInput(string title, string hint, Action<string> onOk) { var et = new EditText(this) { Hint = hint }; new AlertDialog.Builder(this).SetTitle(title).SetView(et).SetPositiveButton("L\u01B0u", (s, e) => { if (!string.IsNullOrWhiteSpace(et.Text)) onOk(et.Text.Trim()); }).SetNegativeButton("H\u1EE7y", (s, e) => { }).Show(); }
+    }
+}
+
+
+
+
+
+==================== FILE: Quan_Ly_Lich/Properties/AndroidManifest.xml ====================
+﻿<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.tomk.quanlylich2026">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <queries>
+        <package android:name="com.sec.android.app.clockpackage" />
+        <package android:name="com.android.deskclock" />
+        <package android:name="com.google.android.deskclock" />
+        <intent><action android:name="android.intent.action.SHOW_ALARMS" /></intent>
+        <intent><action android:name="android.intent.action.SET_ALARM" /></intent>
+    </queries>
+    <application android:allowBackup="true" android:icon="@drawable/ic_launcher_adaptive" android:label="@string/app_name" android:roundIcon="@drawable/ic_launcher_adaptive" android:supportsRtl="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        <activity android:name="com.tomk.quanlylich2026.MainActivity" android:exported="true" android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <receiver android:name="com.tomk.quanlylich2026.FridayWidgetProvider" android:exported="true" android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
+                <action android:name="android.intent.action.ACTION_POWER_DISCONNECTED" />
+                <action android:name="com.tomk.quanlylich.ACTION_TICK" />
+                <action android:name="com.tomk.quanlylich.ACTION_NEXT_QUOTE" />
+                <action android:name="com.tomk.quanlylich.ACTION_FLIP_FACE" />
+                <action android:name="com.tomk.quanlylich.ACTION_OPEN_CLOCK" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
+        </receiver>
+        <service android:name="com.tomk.quanlylich2026.QuanGiaQuickTileService" android:exported="true" android:icon="@drawable/app_logo" android:label="@string/app_name" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+        <activity android:name="com.tomk.quanlylich2026.ClockBridgeActivity" android:exported="true" android:excludeFromRecents="true" android:noHistory="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity android:name="com.tomk.quanlylich2026.WidgetActionActivity" android:exported="true" android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true" android:theme="@android:style/Theme.NoDisplay" />
+            <provider android:name="androidx.core.content.FileProvider" android:authorities="com.tomk.quanlylich2026.fileprovider" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" /></provider>
+    </application>
+</manifest>
+
+
+==================== FILE: Quan_Ly_Lich/QuanGiaData.cs ====================
+﻿using System;
+using System.Collections.Generic;
+using Android.Content;
+using Android.Graphics;
+
+namespace QuanLyLich
+{
+    public class TimeSlot
+    {
+        public int Hour { get; set; }
+        public int Minute { get; set; }
+        public string Title { get; set; }
+        public string DrawableName { get; set; }
+        public TimeSlot(int h, int m, string t, string d) { Hour = h; Minute = m; Title = t; DrawableName = d; }
+    }
+
+    public static class QuanGiaData
+    {
+        public static readonly List<TimeSlot> Slots = new List<TimeSlot>
+        {
+            new TimeSlot(6, 0, "Th\u1EE9c d\u1EADy", "gio_0600_thuc_day"),
+            new TimeSlot(6, 30, "\u0102n s\u00E1ng & C\u00E0 ph\u00EA", "gio_0600_thuc_day"),
+            new TimeSlot(7, 0, "Chu\u1EA9n b\u1ECB \u0111i l\u00E0m", "gio_0700_chuan_bi"),
+            new TimeSlot(7, 30, "B\u1EAFt \u0111\u1EA7u \u0111i", "gio_0730_di_lam"),
+            new TimeSlot(8, 0, "V\u00E0o l\u00E0m", "gio_0800_vao_lam"),
+            new TimeSlot(9, 15, "T\u1EADp trung", "gio_0915_tap_trung"),
+            new TimeSlot(10, 30, "\u0110i ch\u1ECDn c\u01A1m", "gio_1030_chon_com"),
+            new TimeSlot(11, 50, "R\u1EEDa tay", "gio_1150_rua_tay"),
+            new TimeSlot(12, 0, "\u0102n c\u01A1m", "gio_1200_an_com"),
+            new TimeSlot(12, 15, "Chu\u1EA9n b\u1ECB ng\u1EE7 tr\u01B0a", "gio_1215_chuan_bi_ngu_trua"),
+            new TimeSlot(12, 30, "Ng\u1EE7 tr\u01B0a", "gio_1230_ngu_trua"),
+            new TimeSlot(13, 15, "D\u1EADy chi\u1EC1u", "gio_1315_day_chieu"),
+            new TimeSlot(13, 45, "L\u00E0m ca chi\u1EC1u", "gio_1345_ca_chieu"),
+            new TimeSlot(15, 15, "T\u0103ng t\u1ED1c chi\u1EC1u", "gio_1515_tang_toc"),
+            new TimeSlot(17, 0, "Chu\u1EA9n b\u1ECB v\u1EC1", "gio_1700_chuan_bi_ve"),
+            new TimeSlot(17, 30, "Tan ca", "gio_1730_tan_ca"),
+            new TimeSlot(17, 40, "V\u1EC1 t\u1EDBi nh\u00E0", "gio_1740_ve_nha"),
+            new TimeSlot(18, 0, "T\u1EAFm r\u1EEDa & \u0102n c\u01A1m t\u1ED1i", "gio_1800_an_toi"),
+            new TimeSlot(18, 30, "Ngh\u1EC9 ng\u01A1i", "gio_1830_nghi_ngoi"),
+            new TimeSlot(20, 30, "Th\u01B0 gi\u00E3n t\u1ED1i", "gio_2030_thu_gian"),
+            new TimeSlot(22, 0, "\u0110i ng\u1EE7", "gio_2200_di_ngu")
+        };
+
+        public static int GetCurrentSlotIndex(DateTime now)
+        {
+            int curMin = now.Hour * 60 + now.Minute, chosen = Slots.Count - 1;
+            for (int i = 0; i < Slots.Count; i++) if (curMin >= Slots[i].Hour * 60 + Slots[i].Minute) chosen = i;
+            return chosen;
+        }
+
+        public static string DetectEvent(DateTime now, (int Day, int Month, int Year, bool IsLeap) lunar)
+        {
+            if (now.Month == 1 && now.Day == 1) return "TET_DUONG";
+            if (now.Month == 1 && now.Day == 28) return "SN_TOMK";
+            if (lunar.Month == 1 && lunar.Day >= 1 && lunar.Day <= 3) return "TET_AM";
+            if (lunar.Month == 12 && lunar.Day == 23) return "ONG_TAO";
+            if (lunar.Month == 12 && (lunar.Day == 29 || lunar.Day == 30)) return "GIAO_THUA";
+            if (now.Month == 2 && now.Day == 14) return "VALENTINE";
+            if (now.Month == 3 && now.Day == 8) return "LE_8_3";
+            if (lunar.Month == 3 && lunar.Day == 10) return "GIO_TO";
+            if (now.Month == 4 && now.Day == 30) return "LE_30_4";
+            if (now.Month == 5 && now.Day == 1) return "LE_1_5";
+            if (now.Month == 6 && now.Day == 1) return "THIEU_NHI";
+            if (lunar.Month == 7 && lunar.Day == 15) return "VU_LAN";
+            if (lunar.Month == 8 && lunar.Day == 15) return "TRUNG_THU";
+            if (now.Month == 9 && now.Day == 2) return "QUOC_KHANH";
+            if (now.Month == 10 && now.Day == 20) return "LE_20_10";
+            if (now.Month == 10 && now.Day == 31) return "HALLOWEEN";
+            if (now.Month == 11 && now.Day == 20) return "LE_20_11";
+            if (now.Month == 12 && (now.Day == 24 || now.Day == 25)) return "NOEL";
+            return "";
+        }
+
+        public static string GetParticleForEvent(string ev) => ev switch
+        {
+            "TET_AM" or "GIAO_THUA" => "HOA_MAI",
+            "NOEL" => "TUYET",
+            "TRUNG_THU" => "DEN_LONG",
+            "SN_TOMK" or "TET_DUONG" => "PHAO_GIAY",
+            _ => ""
+        };
+
+        public static Bitmap GetEventChibi(Context ctx, string ev)
+        {
+            string name = ev switch
+            {
+                "TET_DUONG" => "le_tet_duong",
+                "SN_TOMK" => "le_sinh_nhat",
+                "VALENTINE" => "le_valentine",
+                "LE_8_3" or "LE_20_10" => "le_phu_nu",
+                "THIEU_NHI" => "le_thieu_nhi",
+                "LE_20_11" => "le_nha_giao",
+                "TET_AM" => "le_tet_nguyen_dan",
+                "ONG_TAO" => "le_ong_tao",
+                "GIO_TO" => "le_gio_to",
+                "VU_LAN" => "le_vu_lan",
+                "TRUNG_THU" => "le_trung_thu",
+                "GIAO_THUA" => "le_giao_thua",
+                "NOEL" => "le_noel",
+                "HALLOWEEN" => "le_halloween",
+                "QUOC_KHANH" => "le_quoc_khanh",
+                "LE_30_4" or "LE_1_5" => "le_30_4",
+                "GIO_AM_LICH" => "le_gio_am_lich",
+                _ => "le_sinh_nhat_alt"
+            };
+            return ChibiBitmapHelper.GetChibi(ctx, name);
+        }
+
+        public static (Bitmap Image, string Category, string EventName, string ParticleType) ResolveState(
+            Context ctx, DateTime now, int batteryPct, bool isCharging, int forcedSlotIdx = -1, string forcedEvent = "")
+        {
+            var lunar = LunarCalendarHelper.SolarToLunar(now);
+            var prefs = ctx.GetSharedPreferences("QuanGiaPrefs", FileCreationMode.Private);
+            string evCode = !string.IsNullOrEmpty(forcedEvent) ? forcedEvent : DetectEvent(now, lunar);
+
+            if (string.IsNullOrEmpty(evCode))
+            {
+                string lunarNotes = prefs.GetString("lunar_memorials", "");
+                string keyToday = $"{lunar.Day}/{lunar.Month}";
+                if (!string.IsNullOrEmpty(lunarNotes) && lunarNotes.Contains(keyToday)) evCode = "GIO_AM_LICH";
+            }
+
+            string particle = GetParticleForEvent(evCode);
+            bool isTopHour = (now.Minute < 5) || !string.IsNullOrEmpty(forcedEvent);
+
+            if (forcedSlotIdx < 0 && string.IsNullOrEmpty(forcedEvent))
+            {
+                if (isCharging && batteryPct >= 100) return (ChibiBitmapHelper.GetChibi(ctx, "pin_day_100"), "FULL_BAT", "Pin \u0111\u1EA7y", particle); if (isCharging) return (ChibiBitmapHelper.GetChibi(ctx, "pin_dang_sac"), "CHARGING", "\u0110ang s\u1EA1c", particle); if (batteryPct <= 20) return (ChibiBitmapHelper.GetChibi(ctx, "pin_yeu"), "LOW_BAT", "Pin y\u1EBFu", "");
+            }
+            if (!string.IsNullOrEmpty(evCode) && isTopHour) return (GetEventChibi(ctx, evCode), evCode, evCode, particle);
+            if ((lunar.Day == 1 || lunar.Day == 15) && isTopHour && forcedSlotIdx < 0) return (ChibiBitmapHelper.GetChibi(ctx, "ngay_ram"), "NGAY_RAM", "Ng\u00E0y R\u1EB1m", particle);
+
+            int slotIdx = forcedSlotIdx >= 0 ? forcedSlotIdx : GetCurrentSlotIndex(now);
+            var slot = Slots[slotIdx];
+            bool isHolidayOff = evCode is "TET_DUONG" or "TET_AM" or "GIAO_THUA" or "GIO_TO" or "LE_30_4" or "LE_1_5" or "QUOC_KHANH";
+            bool isRestDay = (isHolidayOff || (prefs.GetBoolean("sunday_rest", true) && now.DayOfWeek == DayOfWeek.Sunday)) && slotIdx >= 2 && slotIdx <= 16 && forcedSlotIdx < 0;
+            if (isRestDay)
+            {
+                string sunDrw = (now.Hour % 2 == 0) ? "chu_nhat" : "cn_chill_1";
+                string restCat = isHolidayOff ? evCode : "SUNDAY_REST";
+                string restTitle = isHolidayOff ? "Ngh\u1EC9 L\u1EC5" : "Ngh\u1EC9 Ch\u1EE7 Nh\u1EADt";
+                return (ChibiBitmapHelper.GetChibi(ctx, sunDrw), restCat, restTitle, particle);
+            }
+            return (ChibiBitmapHelper.GetChibi(ctx, slot.DrawableName), $"SLOT_{slotIdx}", slot.Title, particle);
+        }
+
+        public static string GetQuote(Context ctx, string category, DateTime now, int quoteOffset = 0)
+        {
+            string key = category == "NGAY_RAM" ? (LunarCalendarHelper.SolarToLunar(now).Day == 15 ? "RAM_15" : "MUNG_1") : category;
+            if (!QuanGiaQuotes.Bank.TryGetValue(key, out var list) || list == null || list.Length == 0)
+                list = QuanGiaQuotes.Bank["SLOT_0"];
+            int qIdx = Math.Abs(((now.Hour * 60 + now.Minute) / 5) + quoteOffset) % list.Length;
+            string userName = ctx?.GetSharedPreferences("QuanGiaPrefs", FileCreationMode.Private)?.GetString("user_name", "TomK");
+            if (string.IsNullOrWhiteSpace(userName)) userName = "TomK";
+            string raw = list[qIdx].Replace("TomK", userName.Trim()).Trim();
+            if (raw.Length > 0) raw = char.ToUpper(raw[0], new System.Globalization.CultureInfo("vi-VN")) + raw.Substring(1);
+            return raw;
+        }
+    }
+}
+
+
+
+==================== FILE: Quan_Ly_Lich/QuanGiaQuotes.cs ====================
+﻿using System.Collections.Generic;
+namespace QuanLyLich {
+  public static class QuanGiaQuotes {
+    public static readonly Dictionary<string, string[]> Bank = new Dictionary<string, string[]> {
+      ["SLOT_0"] = new[] { "Chào bình minh! Vươn vai tỉnh táo nào!", "Đánh răng rửa mặt, đón ngày mới rạng rỡ!", "Uống một ly nước ấm đánh thức cơ thể nhé!", "Mở cửa sổ đón nắng mai tràn đầy năng lượng!", "6 giờ sáng rồi! Khởi động ngày mới thật vui!", "Thức dậy thôi nào, hôm nay sẽ là ngày tuyệt vời!", "Hít thở thật sâu, nạp năng lượng tích cực buổi sáng!", "Tạm biệt chăn ấm, bước xuống giường đầy sảng khoái!", "Chào buổi sáng TomK! Chúc một ngày hanh thông!", "Vệ sinh cá nhân sạch sẽ, sẵn sàng cho ngày mới!" },
+      ["SLOT_1"] = new[] { "Nạp năng lượng bữa sáng ngon miệng nhé TomK!", "Nhâm nhi ly cà phê sáng cho đầu óc tỉnh táo!", "Đừng bỏ bữa sáng nhé, dạ dày cần được yêu thương!", "Bữa sáng đủ chất giúp cả ngày làm việc sung sức!", "Thưởng thức món sáng yêu thích thật thư thái nào!", "Một tách trà hoặc cà phê sáng khơi nguồn sáng tạo!", "Ăn sáng thong thả, tận hưởng không khí buổi sớm!", "Nạp đầy năng lượng buổi sáng trước khi lên đường!", "Bữa sáng ngon lành là khởi đầu hoàn hảo nhất!", "Ăn sáng xong nhớ uống thêm ngụm nước lọc nhé!" },
+      ["SLOT_2"] = new[] { "Soi gương chỉnh tóc bảnh bao chuẩn bị đi làm!", "Kiểm tra ví, chìa khóa, điện thoại và thẻ xe nhé!", "Chọn bộ trang phục thật tự tin cho hôm nay nào!", "Sắp đến giờ xuất phát rồi, kiểm tra đồ đạc lần cuối!", "Xịt chút nước hoa, tự tin tỏa sáng cả ngày dài!", "Kiểm tra balo xem đã mang đủ đồ cần thiết chưa nhé!", "Thắt dây giày, đội mũ bảo hiểm sẵn sàng lên đường!", "7 giờ rồi! Chuẩn bị tác phong chỉn chu đi làm thôi!", "Ngó qua thời tiết hôm nay xem có cần mang áo mưa không!", "Mọi thứ đã sẵn sàng, chuẩn bị xuất phát thôi TomK!" },
+      ["SLOT_3"] = new[] { "Xuất phát! Thượng lộ bình an nhé TomK!", "Chúc TomK ra đường gặp toàn đèn xanh thông thoáng!", "Lái xe cẩn thận, giữ khoảng cách an toàn nhé!", "Lên đường đi làm với tinh thần phơi phới nào!", "Bật bản nhạc yêu thích và di chuyển an toàn nhé!", "Chúc chuyến đi buổi sáng nhẹ nhàng, không kẹt xe!", "Đi làm đúng giờ, khởi đầu thuận lợi may mắn!", "Vững tay lái trên mọi cung đường nhé TomK!", "7 giờ 30 rồi, xuất phát thôi kẻo muộn giờ!", "Nắng đẹp gió mát, chúc TomK di chuyển suôn sẻ!" },
+      ["SLOT_4"] = new[] { "Vào việc! Khởi động ngày làm việc suôn sẻ!", "Chấm công đúng giờ, ngày mới làm việc hiệu quả!", "Mở danh sách công việc và ưu tiên việc quan trọng nhất!", "Chúc TomK một buổi sáng làm việc thật năng suất!", "Bắt tay vào việc thôi, mọi thử thách đều dễ dàng!", "Kiểm tra email và tin nhắn công việc buổi sáng nào!", "Khởi động nhẹ nhàng, giữ tinh thần thoải mái nhất!", "8 giờ sáng rồi, bắt đầu chinh phục mục tiêu hôm nay!", "Tập trung giải quyết nhanh gọn các đầu việc đầu ngày!", "Chúc TomK gặp nhiều thuận lợi và đồng nghiệp hỗ trợ!" },
+      ["SLOT_5"] = new[] { "Giờ vàng tập trung cao độ! Bứt phá tiến độ nào!", "Đang vào guồng rồi, giữ nhịp độ làm việc nhé TomK!", "Tranh thủ lúc đầu óc minh mẫn nhất để xử lý việc khó!", "Uống một ngụm nước mát để duy trì sự tập trung!", "Cố lên TomK, năng suất buổi sáng đang rất tuyệt vời!", "Tạm gác thông báo phiền nhiễu để tập trung tối đa!", "Từng bước hoàn thành xuất sắc kế hoạch buổi sáng!", "Đứng dậy vươn vai 30 giây cho đỡ mỏi lưng nhé!", "Giữ vững phong độ, mọi việc đang đi đúng hướng!", "Sắp hoàn thành nửa chặng đường buổi sáng rồi!" },
+      ["SLOT_6"] = new[] { "Mở menu chọn cơm trưa nào! Hôm nay ăn gì nhỉ?", "Bụng réo nhẹ rồi, chốt kèo cơm trưa thôi TomK!", "Đặt cơm trưa sớm kẻo giờ cao điểm chờ lâu nhé!", "Nghĩ xem trưa nay đổi gió món gì cho ngon miệng!", "10 giờ 30 rồi, lên thực đơn bữa trưa thôi nào!", "Rủ đồng nghiệp chốt đơn bữa trưa thật chất lượng!", "Chọn món nhiều rau xanh và đủ đạm cho khỏe nhé!", "Đặt đồ ăn trưa ngay bây giờ để được giao đúng giờ!", "Sắp đến giờ nghỉ rồi, chuẩn bị nạp năng lượng trưa!", "Hôm nay tự thưởng cho mình một bữa trưa thật ngon!" },
+      ["SLOT_7"] = new[] { "Gác bàn phím, đi rửa tay sạch sẽ chuẩn bị ăn trưa!", "Tay sạch bụng vui, sẵn sàng thưởng thức bữa trưa!", "11 giờ 50 rồi, thu dọn bàn làm việc để nghỉ trưa!", "Tạm rời màn hình máy tính cho đôi mắt nghỉ ngơi!", "Đi rửa tay với xà phòng trước khi dùng bữa nhé!", "Sắp đến giờ cơm rồi, thả lỏng đầu óc thôi nào!", "Lưu lại công việc dang dở trước khi đi ăn trưa nhé!", "Thư giãn cổ vai gáy vài phút trước giờ cơm trưa!", "Chuẩn bị di chuyển xuống khu ăn trưa thôi TomK!", "Nghỉ ngơi thôi, công việc buổi sáng thế là tuyệt rồi!" },
+      ["SLOT_8"] = new[] { "Chúc TomK ăn trưa ngon miệng và tràn đầy năng lượng!", "Ăn chậm nhai kỹ, tận hưởng bữa trưa thật vui vẻ!", "12 giờ trưa rồi! Tạm gác công việc để ăn ngon nhé!", "Bữa trưa ngon lành giúp chiều làm việc bền sức!", "Uống thêm canh hoặc nước trái cây cho mát người nhé!", "Thưởng thức bữa trưa thật thoải mái cùng mọi người!", "Nạp đầy pin cho cơ thể vào buổi trưa nào TomK!", "Ăn no vừa đủ để buổi chiều không bị buồn ngủ nhé!", "Chúc bữa trưa của TomK thật nhiều tiếng cười!", "Ăn xong đi lại nhẹ nhàng vài bước cho dễ tiêu hóa!" },
+      ["SLOT_9"] = new[] { "Tựa lưng thư giãn chuẩn bị ngủ trưa nào TomK!", "Lướt điện thoại 10 phút rồi nhắm mắt nghỉ ngơi nhé!", "Tắt bớt đèn hoặc kéo rèm để chuẩn bị chợp mắt!", "Thả lỏng toàn thân, chuẩn bị giấc ngủ trưa ngắn!", "12 giờ 15 rồi, cất điện thoại dần để dễ vào giấc!", "Nghe bản nhạc không lời êm dịu chuẩn bị ngủ trưa!", "Điều chỉnh tư thế tựa lưng thật êm ái và thoải mái!", "Nghỉ ngơi hoàn toàn, không suy nghĩ chuyện công việc!", "Chuẩn bị nạp lại năng lượng bằng giấc ngủ trưa quý giá!", "Nhắm mắt thư giãn cho đôi mắt được nghỉ ngơi nhé!" },
+      ["SLOT_10"] = new[] { "Giờ ngủ trưa! Chúc TomK ngủ một giấc thật ngon!", "Chợp mắt 30 phút buổi chiều tỉnh táo gấp đôi!", "Chế độ im lặng đã bật, yên tâm ngủ trưa nhé!", "Ngủ sâu giấc một chút để phục hồi trí não nào!", "12 giờ 30 rồi, chúc TomK có giấc ngủ trưa êm ái!", "Tạm dừng mọi lo toan, tận hưởng giấc ngủ trưa!", "Giấc ngủ trưa ngắn là bí quyết làm việc siêu hiệu quả!", "Ngủ ngon nhé TomK, lát nữa thức dậy tràn sức sống!", "Thư giãn sâu từ đầu đến chân trong giấc ngủ trưa!", "Chợp mắt thôi nào, buổi chiều còn nhiều niềm vui!" },
+      ["SLOT_11"] = new[] { "Dậy chiều thôi! Vươn vai tỉnh táo nào TomK!", "Rửa mặt nước mát xua tan cơn ngái ngủ ngay!", "13 giờ 15 rồi! Khởi động lại năng lượng buổi chiều!", "Uống một ngụm nước mát cho tinh thần sảng khoái!", "Vận động nhẹ tại chỗ cho cơ thể tỉnh táo hẳn lên!", "Thức dậy nào TomK, sẵn sàng cho ca làm buổi chiều!", "Hít thở sâu và mỉm cười đón buổi chiều năng động!", "Pha một ly trà hoặc nước mát để bắt đầu buổi chiều!", "Tỉnh táo rồi chứ? Chuẩn bị vào guồng buổi chiều nhé!", "Chúc buổi chiều của TomK thật nhiều năng lượng tốt!" },
+      ["SLOT_12"] = new[] { "Vào ca chiều! Khởi động nhẹ nhàng và tập trung!", "Bình tĩnh xử lý nốt các đầu việc buổi chiều nhé!", "13 giờ 45 rồi, bắt đầu chặng đua buổi chiều nào!", "Rà soát lại tiến độ công việc để hoàn thành đúng hạn!", "Làm việc thông minh, giải quyết từng việc gọn gàng!", "Chúc TomK buổi chiều làm việc suôn sẻ, ít phát sinh!", "Giữ tinh thần lạc quan và tập trung cao độ nhé!", "Mọi việc buổi chiều đều nằm trong tầm kiểm soát!", "Tiếp tục phát huy phong độ tuyệt vời nào TomK!", "Xử lý dứt điểm từng nhiệm vụ trong buổi chiều nay!" },
+      ["SLOT_13"] = new[] { "Tăng tốc chiều! Bứt phá hoàn thành mục tiêu nào!", "Còn hơn 2 tiếng nữa là tan ca rồi, cố lên TomK!", "15 giờ 15 rồi! Nạp chút đồ ăn nhẹ hoặc nước mát nhé!", "Chặng nước rút buổi chiều, tập trung về đích thôi!", "Đứng dậy vươn vai 1 phút rồi tăng tốc nốt việc nhé!", "Sắp hết giờ làm rồi, cố gắng hoàn tất thật chỉn chu!", "Đừng để việc hôm nay dồn sang ngày mai nhé TomK!", "Giữ vững nhịp độ, chiến thắng đang ở rất gần!", "Chúc TomK xử lý trơn tru mọi công việc cuối chiều!", "Cố lên nào, sắp được về nhà nghỉ ngơi rồi!" },
+      ["SLOT_14"] = new[] { "Chuẩn bị về! Nhớ lưu hết file quan trọng nhé!", "30 phút cuối ngày: rà soát công việc và dọn bàn!", "17 giờ rồi! Kiểm tra lại danh sách việc đã hoàn thành!", "Tắt bớt các tab không cần thiết, chuẩn bị kết thúc ngày!", "Sắp xếp lại bàn làm việc gọn gàng cho sáng mai nhé!", "Kiểm tra xem còn tin nhắn hay email nào cần phản hồi không!", "Lên nhanh kế hoạch cho ngày mai trước khi rời bàn!", "Thu dọn đồ đạc cá nhân chuẩn bị đến giờ tan ca!", "Một ngày làm việc vất vả sắp khép lại trọn vẹn!", "Chuẩn bị tinh thần về nhà thư giãn thôi TomK!" },
+      ["SLOT_15"] = new[] { "Tan ca rồi! Xách balo về nhà thôi TomK ơi!", "Hết giờ làm! Chúc TomK trên đường về bình an!", "17 giờ 30 rồi! Chấm công ra về đúng giờ nào!", "Tạm biệt công việc, giờ là thời gian của riêng bạn!", "Chúc TomK về nhà thuận lợi, đường thông hè thoáng!", "Lái xe cẩn thận trên đường về nhà giờ tan tầm nhé!", "Hôm nay TomK đã làm việc rất chăm chỉ rồi!", "Rời văn phòng với nụ cười thật tươi nào!", "Về nhà thôi! Bữa tối ấm cúng đang chờ đón!", "Chúc chuyến xe về nhà buổi chiều thật nhẹ nhàng!" },
+      ["SLOT_16"] = new[] { "Về tới nhà! Cất xe khóa cửa cẩn thận nhé TomK!", "Chào mừng TomK về tới nhà an toàn và bình yên!", "Thay bộ đồ ở nhà thật thoải mái đi nào!", "Cất balo, treo chìa khóa đúng chỗ kẻo quên nhé!", "Nhà là nơi bình yên nhất sau một ngày dài!", "Rửa tay chân sạch sẽ, thả lỏng cơ thể thôi nào!", "Uống một cốc nước mát giải nhiệt sau khi đi đường!", "17 giờ 40 rồi, tận hưởng không khí ấm áp tại nhà!", "Mọi mệt mỏi ngoài kia hãy để lại sau cánh cửa!", "Chúc TomK có một buổi tối tại nhà thật thư thái!" },
+      ["SLOT_17"] = new[] { "Tắm nước ấm thư giãn rồi ăn cơm tối nhé TomK!", "Bữa cơm tối ấm cúng đang chờ TomK thưởng thức!", "18 giờ rồi! Tắm rửa sạch sẽ cho sảng khoái nào!", "Chúc TomK dùng bữa tối thật ngon miệng và ấm áp!", "Ăn tối đủ chất để cơ thể phục hồi sau ngày dài!", "Tận hưởng từng món ngon trong bữa cơm tối nhé!", "Trò chuyện vui vẻ trong bữa tối cùng người thân!", "Nước ấm sẽ giúp xua tan mọi căng thẳng cơ bắp!", "Ăn tối xong nghỉ ngơi một chút trước khi vận động nhé!", "Chúc buổi tối của TomK khởi đầu thật êm đềm!" },
+      ["SLOT_18"] = new[] { "Nghỉ ngơi tĩnh tâm, thả lỏng hoàn toàn nhé TomK!", "Buổi tối thảnh thơi, không áp lực công việc!", "18 giờ 30 rồi, dành thời gian chăm sóc bản thân nào!", "Đọc vài trang sách hay hoặc nghe podcast thư giãn!", "Đi bộ nhẹ nhàng hít thở không khí buổi tối nhé!", "Tận hưởng sự bình yên của buổi tối sau bữa cơm!", "Làm những điều khiến TomK cảm thấy vui vẻ nhất!", "Thả lỏng tâm trí, tận hưởng từng phút giây nghỉ ngơi!", "Buổi tối nhẹ nhàng giúp giấc ngủ đêm nay ngon hơn!", "Sạc lại năng lượng tinh thần cho ngày mai tươi sáng!" },
+      ["SLOT_19"] = new[] { "Thư giãn tối! Chill một bản nhạc hay nhé TomK!", "Buổi tối chill nhẹ, xem bộ phim yêu thích nào!", "20 giờ 30 rồi, giảm độ sáng màn hình cho dịu mắt nhé!", "Pha một tách trà thảo mộc ấm áp thưởng thức buổi tối!", "Chuẩn bị quần áo và đồ đạc cho ngày mai từ tối nay!", "Nhớ cắm sạc điện thoại nếu pin sắp hết nhé TomK!", "Kiểm tra lại báo thức sáng mai trước khi nghỉ ngơi!", "Thư giãn đầu óc, tránh căng thẳng vào buổi tối muộn!", "Tận hưởng không gian yên tĩnh cuối ngày thật dễ chịu!", "Sắp đến giờ đi ngủ rồi, chuẩn bị khép lại ngày hôm nay!" },
+      ["SLOT_20"] = new[] { "Đến giờ ngủ rồi! Chúc TomK ngủ thật ngon giấc!", "Đắp chăn ấm áp, gác mọi lo âu sang ngày mai nhé!", "22 giờ rồi! Đặt điện thoại xuống cho mắt nghỉ ngơi!", "Chúc TomK mơ những giấc mơ thật đẹp đêm nay!", "Ngủ đủ giấc giúp ngày mai tràn đầy năng lượng!", "Tắt đèn đi ngủ đúng giờ để bảo vệ sức khỏe nhé!", "Hôm nay bạn đã làm rất tốt rồi, ngủ ngon nhé TomK!", "Thả lỏng toàn thân, chìm vào giấc ngủ sâu êm ái!", "Chúc ngủ ngon! Hẹn gặp lại TomK vào sáng mai!", "Đêm an lành, giấc ngủ sâu và bình yên nhé!" },
+      ["CHARGING"] = new[] { "Đang sạc nhanh 90W! Nghỉ tay chút nhé TomK!", "Dòng điện 90W vào cực mượt, sắp đầy pin rồi!", "Đang nạp năng lượng siêu tốc 90W cho dế yêu!", "Hạn chế vừa sạc nhanh vừa chơi game nặng nhé!", "Pin đang lên vù vù với công suất 90W!", "Để máy thoáng mát khi đang sạc nhanh 90W nhé!", "Năng lượng đang được nạp đầy nhanh chóng!", "Chờ chút xíu là pin lại đầy ắp 100% ngay!", "Sạc nhanh 90W đang hoạt động ổn định!", "Tranh thủ lúc máy sạc, mắt cũng nghỉ ngơi chút nhé!" },
+      ["LOW_BAT"] = new[] { "Cảnh báo! Pin dưới 20% rồi, cắm sạc ngay nhé!", "Pin yếu dưới 20% rồi TomK ơi, tìm ổ sạc thôi!", "Năng lượng sắp cạn dưới 20%, nạp pin kẻo sập nguồn!", "Báo động đỏ: Pin còn dưới 20%, cắm sạc 90W ngay!", "Dế yêu đói pin dưới 20% rồi, cho uống điện thôi!", "Pin dưới 20%! Giảm độ sáng màn hình và cắm sạc nhé!", "Sắp hết pin rồi (≤20%), cắm sạc ngay kẻo lỡ việc!", "Nhắc nhẹ TomK: Pin đã chạm mức dưới 20%!", "Nạp ngay năng lượng cho điện thoại thôi (pin ≤20%)!", "Pin yếu dưới 20%, cắm sạc để duy trì kết nối nhé!" },
+      ["FULL_BAT"] = new[] { "Pin đã đầy 100%! Rút sạc thôi nào TomK ơi!", "Năng lượng tràn đầy 100%, sẵn sàng cả ngày dài!", "Ting ting! Pin đạt 100%, rút sạc cho bền pin nhé!", "Đã sạc đầy 100%! Dế yêu sung sức trở lại rồi!", "Pin 100% rồi! Ngắt sạc để bảo vệ tuổi thọ pin nhé!", "Đầy pin 100%! Sẵn sàng đồng hành cùng TomK!", "Hoàn tất nạp năng lượng 100%, rút dây sạc thôi!", "Pin đã căng đét 100% rồi nhé TomK!", "Nạp đầy 100% thành công, rút sạc thôi nào!", "100% pin! Tự tin sử dụng suốt cả ngày!" },
+      ["RAM_15"] = new[] { "Hôm nay Rằm 15 Âm lịch! Chúc TomK bình an!", "Trăng Rằm tròn đầy, chúc vạn sự viên mãn!", "Ngày Rằm thanh tịnh, tâm an vạn sự lành!", "Chúc TomK ngày Rằm nhiều tài lộc và may mắn!", "Trăng tròn ngày Rằm, gia đạo bình an hạnh phúc!", "Hôm nay 15 Âm lịch, chúc mọi việc hanh thông!", "Ngày Rằm an lạc, gặp nhiều điều tốt đẹp nhé!", "Chúc TomK một ngày Rằm tràn đầy phước lành!", "Trăng Rằm tỏa sáng, công việc thuận buồm xuôi gió!", "Mùng 1 sớm mai, ngày Rằm viên mãn nhé TomK!" },
+      ["MUNG_1"] = new[] { "Mùng 1 đầu tháng! Chúc cả tháng rực rỡ nhé TomK!", "Mùng 1 sớm mai, may mắn gõ cửa nhà TomK!", "Chúc tháng mới Âm lịch vạn sự hanh thông!", "Đầu tháng suôn sẻ, cả tháng tài lộc dồi dào!", "Mùng 1 an lành, khởi đầu tháng mới đầy năng lượng!", "Chúc TomK tháng mới công việc thăng tiến vượt bậc!", "Ngày đầu tháng Âm lịch, chúc bình an và vui vẻ!", "Mùng 1 tươi vui, mọi điều như ý suốt cả tháng!", "Chúc tháng mới gặt hái thật nhiều thành công mới!", "Đầu tháng may mắn, quý nhân phù trợ mọi nơi!" },
+      ["SUNDAY_REST"] = new[] { "Chủ Nhật thảnh thơi! Tận hưởng cuối tuần nhé TomK!", "Cuối tuần không vội vã, đi cà phê chill thôi nào!", "Chủ Nhật nghỉ ngơi trọn vẹn, tạm quên công việc!", "Chúc TomK ngày Chủ Nhật thật nhiều niềm vui!", "Cuối tuần nạp lại năng lượng cho tuần mới bùng nổ!", "Chủ Nhật thảnh thơi, làm điều mình thích nhất nhé!", "Tận hưởng ngày nghỉ Chủ Nhật thật ấm áp và vui vẻ!", "Không báo thức, không deadline — Chủ Nhật chill hết nấc!", "Chúc TomK một ngày Chủ Nhật bình yên và thư thái!", "Cuối tuần vui vẻ! Dành thời gian cho bản thân và gia đình!" },
+      ["SN_TOMK"] = new[] { "Chúc mừng sinh nhật TomK 28/01 thật rực rỡ!", "Happy Birthday TomK! Tuổi mới hạnh phúc và thành công!", "Sinh nhật vui vẻ nhé TomK! Vạn sự như ý!", "Chúc TomK tuổi mới sức khỏe dồi dào, tài lộc đầy nhà!", "Ngày đặc biệt nhất năm của TomK — Chúc mừng sinh nhật!", "Happy Birthday! Chúc mọi ước mơ của TomK thành hiện thực!", "Tuổi mới thật nhiều niềm vui và bứt phá nhé TomK!", "Chúc mừng sinh nhật! Hôm nay hãy tự thưởng thật lớn nhé!", "Thêm một tuổi mới thật rạng rỡ và bình an nhé TomK!", "Sinh nhật trọn niềm vui bên những người thương yêu!" },
+      ["TET_AM"] = new[] { "Chúc Mừng Năm Mới! An Khang Thịnh Vượng!", "Tết đến xuân về! Tài lộc đầy nhà nhé TomK!", "Cung Chúc Tân Xuân! Vạn Sự Như Ý!", "Năm mới phát tài phát lộc, sức khỏe dồi dào!", "Chúc TomK một năm mới bình an và rực rỡ!", "Xuân sang đắc lộc, gia đình hạnh phúc sum vầy!", "Năm mới thắng lợi mới, mọi sự hanh thông!", "Chúc mừng năm mới! Tiền vào như nước nhé TomK!", "Tân niên vạn phúc, khởi đầu năm mới thật may mắn!", "Chúc TomK đón Tết thật ấm áp và trọn niềm vui!" },
+      ["NOEL"] = new[] { "Merry Christmas! Giáng Sinh an lành ấm áp!", "Noel đến rồi! Ông già Noel mang quà tới cho TomK!", "Chúc TomK mùa Giáng Sinh tràn ngập yêu thương!", "Merry Christmas! An lành, hạnh phúc và ấm áp nhé!", "Giáng Sinh vui vẻ! Chúc mọi điều tốt đẹp đến với bạn!", "Đêm Noel lung linh, chúc TomK thật nhiều niềm vui!", "Chúc mùa Giáng Sinh an yên bên gia đình và bạn bè!", "Merry Christmas TomK! Ấm áp suốt mùa đông này!", "Chuông ngân vang đón Giáng Sinh an lành hạnh phúc!", "Chúc TomK có một đêm Giáng Sinh thật đáng nhớ!" },
+      ["GIO_AM_LICH"] = new[] { "Hôm nay có ngày Giỗ / Kỷ niệm Âm lịch trong sổ!", "Nhắc nhẹ TomK: Hôm nay có ngày Âm lịch quan trọng!", "Kiểm tra sổ Âm lịch hôm nay để chuẩn bị chu đáo nhé!", "Hôm nay là ngày kỷ niệm Âm lịch đã lưu của gia đình!", "Nhắc nhở: Hôm nay có ngày lễ/giỗ Âm lịch trong sổ!", "Đừng quên ngày kỷ niệm Âm lịch hôm nay nhé TomK!", "Mở app xem chi tiết ghi chú Âm lịch hôm nay nào!", "Hôm nay có sự kiện Âm lịch quan trọng cần ghi nhớ!", "Nhắc lịch Âm: Hôm nay là ngày giỗ/kỷ niệm đã lưu!", "Chuẩn bị chu toàn cho ngày kỷ niệm Âm lịch hôm nay nhé!" },
+      ["TET_DUONG"] = new[] { "Happy New Year! Chúc mừng năm mới Dương lịch!", "Chào năm mới! Chúc TomK cả năm rực rỡ thành công!", "Năm mới khởi đầu mới, vạn sự hanh thông nhé TomK!", "Chúc mừng năm mới! Sức khỏe, bình an và hạnh phúc!", "365 ngày mới đầy cơ hội và niềm vui đang chờ TomK!", "Happy New Year! Chúc mọi kế hoạch năm nay thành công!", "Chào đón năm mới với tinh thần phơi phới nào!", "Năm mới an khang, công việc thuận buồm xuôi gió!", "Chúc TomK một năm mới thật nhiều trải nghiệm tuyệt vời!", "Mừng năm mới Dương lịch! Tỏa sáng suốt cả năm nhé!" },
+      ["VALENTINE"] = new[] { "Happy Valentine's Day 14/02! Ngọt ngào yêu thương!", "Chúc TomK ngày Lễ Tình Nhân thật ấm áp và hạnh phúc!", "14/02 ngọt ngào! Gửi yêu thương đến người đặc biệt nhé!", "Valentine vui vẻ! Chúc tình yêu luôn thăng hoa!", "Ngày của yêu thương — Chúc TomK thật nhiều niềm vui!", "Happy Valentine! Ngọt ngào như sô-cô-la nhé!", "Chúc một ngày 14/02 tràn ngập tiếng cười và lãng mạn!", "Yêu thương đong đầy trong ngày Valentine nhé TomK!", "Chúc TomK có một buổi tối Valentine thật đáng nhớ!", "14/02 hạnh phúc, bình yên bên người thương yêu!" },
+      ["TRUNG_THU"] = new[] { "Chúc mừng Tết Trung Thu! Trăng rằm đoàn viên!", "Trung Thu vui vẻ! Thưởng trà ăn bánh nướng nhé TomK!", "Đêm hội trăng rằm — Chúc gia đình ấm áp sum vầy!", "Chúc TomK mùa Trung Thu bình an và trọn niềm vui!", "Trăng rằm tháng Tám sáng trong, vạn sự viên mãn!", "Trung Thu đoàn viên, chúc mọi điều tốt đẹp nhất!", "Rước đèn phá cỗ! Chúc TomK Trung Thu thật vui!", "Ánh trăng rằm mang may mắn và bình an đến mọi nhà!", "Chúc Tết Trung Thu an lành, hạnh phúc bên người thân!", "Thưởng thức bánh Trung Thu và tận hưởng đêm trăng đẹp!" }
+    };
+  }
+}
+
+
+==================== FILE: Quan_Ly_Lich/QuanGiaVoiceAndTile.cs ====================
+using Android.App;
+using System;
+using Android.Content;
+using Android.Media;
+using Android.Service.QuickSettings;
+using Android.Speech.Tts;
+
+namespace QuanLyLich
+{
+    public class QuanGiaVoiceService : Java.Lang.Object, TextToSpeech.IOnInitListener
+    {
+        private static TextToSpeech _tts;
+        private static string _pendingText;
+
+        public static void SpeakNow(Context ctx, string text, bool force = false)
+        {
+            var prefs = ctx.GetSharedPreferences("QuanGiaPrefs", FileCreationMode.Private);
+            if (!force && !prefs.GetBoolean("voice_enabled", true)) return;
+
+            var now = DateTime.Now;
+            if (!force && ((now.Hour == 12 && now.Minute >= 15) || (now.Hour == 13 && now.Minute < 15) || now.Hour >= 22 || now.Hour < 6)) return;
+
+            if (!force && prefs.GetBoolean("voice_headset_only", false))
+            {
+                var am = (AudioManager)ctx.GetSystemService(Context.AudioService);
+                var outs = am?.GetDevices(GetDevicesTargets.Outputs);
+                bool hasHeadset = false;
+                if (outs != null)
+                    foreach (var d in outs)
+                        if (d.Type == AudioDeviceType.BluetoothA2dp || d.Type == AudioDeviceType.WiredHeadset || d.Type == AudioDeviceType.WiredHeadphones || d.Type == AudioDeviceType.UsbHeadset)
+                            hasHeadset = true;
+                if (!hasHeadset) return;
+            }
+
+            _pendingText = text;
+            if (_tts == null) _tts = new TextToSpeech(ctx.ApplicationContext, new QuanGiaVoiceService());
+            else SpeakInternal();
+        }
+
+        public void OnInit(OperationResult status)
+        {
+            if (status == OperationResult.Success && _tts != null)
+            {
+                _tts.SetLanguage(new Java.Util.Locale("vi", "VN"));
+                SpeakInternal();
+            }
+        }
+
+        private static void SpeakInternal()
+        {
+            if (_tts != null && !string.IsNullOrEmpty(_pendingText))
+            {
+                _tts.Speak(_pendingText, QueueMode.Flush, null, "QLL_TTS");
+                _pendingText = null;
+            }
+        }
+    }
+
+    [Service(Name = "com.tomk.quanlylich2026.QuanGiaQuickTileService", Exported = true, Icon = "@drawable/app_logo", Label = "Qu\u1EA3n L\u00FD L\u1ECBch", Permission = "android.permission.BIND_QUICK_SETTINGS_TILE")]
+    public class QuanGiaQuickTileService : TileService
+    {
+        public override void OnClick()
+        {
+            base.OnClick();
+            var prefs = GetSharedPreferences("QuanGiaPrefs", FileCreationMode.Private);
+            bool next = !prefs.GetBoolean("voice_enabled", true);
+            prefs.Edit().PutBoolean("voice_enabled", next).Apply();
+            if (QsTile != null) { QsTile.State = next ? TileState.Active : TileState.Inactive; QsTile.UpdateTile(); }
+        }
+    }
+
+    [Activity(Name = "com.tomk.quanlylich2026.ClockBridgeActivity", Exported = true, ExcludeFromRecents = true, NoHistory = true, Theme = "@android:style/Theme.Translucent.NoTitleBar")]
+    public class ClockBridgeActivity : Activity
+    {
+        protected override void OnCreate(Android.OS.Bundle savedInstanceState)
+        {
+            base.OnCreate(savedInstanceState);
+            bool opened = false;
+            string[] pkgs = { "com.sec.android.app.clockpackage", "com.android.deskclock", "com.google.android.deskclock" };
+            foreach (var p in pkgs)
+            {
+                try
+                {
+                    var launch = PackageManager?.GetLaunchIntentForPackage(p);
+                    if (launch != null) { launch.AddFlags(ActivityFlags.NewTask); StartActivity(launch); opened = true; break; }
+                }
+                catch { }
+            }
+            if (!opened)
+            {
+                try { var i = new Intent(Android.Provider.AlarmClock.ActionShowAlarms); i.AddFlags(ActivityFlags.NewTask); StartActivity(i); } catch { }
+            }
+            Finish();
+        }
+    }
+}
+
+==================== FILE: Quan_Ly_Lich/QuanLyLich.csproj ====================
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>false</ImplicitUsings>
+    <ApplicationId>com.tomk.quanlylich2026</ApplicationId>
+    <ApplicationVersion>34</ApplicationVersion>
+    <ApplicationDisplayVersion>4.3</ApplicationDisplayVersion>
+      <NoWarn>CA1422</NoWarn>
+      <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+      <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+  <Target Name="AutoIncrementReleaseVersion" BeforeTargets="BeforeBuild" Condition="'$(Configuration)' == 'Release' And '$(AutoPushInWorkflow)' != 'true'">
+    <PropertyGroup>
+      <ProjContent>$([System.IO.File]::ReadAllText('$(MSBuildProjectFullPath)'))</ProjContent>
+      <CurVer>$([System.Text.RegularExpressions.Regex]::Match($(ProjContent), '&lt;ApplicationVersion&gt;(\d+)&lt;/ApplicationVersion&gt;').Groups[1].Value)</CurVer>
+      <NextVer>$([MSBuild]::Add($(CurVer), 1))</NextVer>
+      <MajorVer>$([System.Text.RegularExpressions.Regex]::Match($(ProjContent), '&lt;ApplicationDisplayVersion&gt;(\d+)\.(\d+)&lt;/ApplicationDisplayVersion&gt;').Groups[1].Value)</MajorVer>
+      <MinorVer>$([System.Text.RegularExpressions.Regex]::Match($(ProjContent), '&lt;ApplicationDisplayVersion&gt;(\d+)\.(\d+)&lt;/ApplicationDisplayVersion&gt;').Groups[2].Value)</MinorVer>
+      <NextMinor>$([MSBuild]::Add($(MinorVer), 1))</NextMinor>
+      <NewMajor Condition="$(NextMinor) &gt;= 10">$([MSBuild]::Add($(MajorVer), 1))</NewMajor>
+      <NewMajor Condition="$(NextMinor) &lt; 10">$(MajorVer)</NewMajor>
+      <NewMinor Condition="$(NextMinor) &gt;= 10">0</NewMinor>
+      <NewMinor Condition="$(NextMinor) &lt; 10">$(NextMinor)</NewMinor>
+      <UpdatedProj>$([System.Text.RegularExpressions.Regex]::Replace($(ProjContent), '&lt;ApplicationVersion&gt;\d+&lt;/ApplicationVersion&gt;', '&lt;ApplicationVersion&gt;$(NextVer)&lt;/ApplicationVersion&gt;'))</UpdatedProj>
+      <UpdatedProj>$([System.Text.RegularExpressions.Regex]::Replace($(UpdatedProj), '&lt;ApplicationDisplayVersion&gt;\d+\.\d+&lt;/ApplicationDisplayVersion&gt;', '&lt;ApplicationDisplayVersion&gt;$(NewMajor).$(NewMinor)&lt;/ApplicationDisplayVersion&gt;'))</UpdatedProj>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(MSBuildProjectFullPath)" Lines="$(UpdatedProj)" Overwrite="true" Encoding="UTF-8" />
+  </Target>
+  <Target Name="CopyReleaseApk" AfterTargets="SignAndroidPackage" Condition="'$(Configuration)' == 'Release' And '$(AutoPushInWorkflow)' != 'true'">
+    <ItemGroup><SignedApk Include="$(OutputPath)*-Signed.apk" /></ItemGroup>
+    <Copy SourceFiles="@(SignedApk)" DestinationFiles="$(MSBuildProjectDirectory)\QuanLyLich_2026.apk" OverwriteReadOnlyFiles="true" />
+  </Target>
+  <ItemGroup><PackageReference Include="Xamarin.AndroidX.Core" Version="1.13.1.5" /></ItemGroup>
+  <Target Name="AutoPushGitHubRelease" AfterTargets="CopyReleaseApk" Condition="'$(Configuration)' == 'Release' And '$(AutoPushInWorkflow)' != 'true'">
+    <PropertyGroup>
+      <UpdatedProjNow>$([System.IO.File]::ReadAllText('$(MSBuildProjectFullPath)'))</UpdatedProjNow>
+      <RelBuild>$([System.Text.RegularExpressions.Regex]::Match($(UpdatedProjNow), '&lt;ApplicationVersion&gt;(\d+)&lt;/ApplicationVersion&gt;').Groups[1].Value)</RelBuild>
+      <RelDisp>$([System.Text.RegularExpressions.Regex]::Match($(UpdatedProjNow), '&lt;ApplicationDisplayVersion&gt;([\d\.]+)&lt;/ApplicationDisplayVersion&gt;').Groups[1].Value)</RelDisp>
+    </PropertyGroup>
+    <Exec Command="gh release create v$(RelDisp)-b$(RelBuild) &quot;$(MSBuildProjectDirectory)\QuanLyLich_2026.apk&quot; --title &quot;Quản Lý Lịch 2026 v$(RelDisp) (Build $(RelBuild))&quot; --notes &quot;Bản cập nhật tự động v$(RelDisp) - Build $(RelBuild)&quot;" IgnoreExitCode="true" />
+  </Target>
+</Project>
+
+
+==================== FILE: Quan_Ly_Lich/Resources/drawable/ic_launcher_adaptive.xml ====================
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background><shape android:shape="rectangle"><solid android:color="#F5E6C8" /></shape></background>
+    <foreground><inset android:drawable="@drawable/app_logo" android:inset="16%" /></foreground>
+</adaptive-icon>
+
+==================== FILE: Quan_Ly_Lich/Resources/layout/widget_countdown.xml ====================
+﻿<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="2dp">
+    <ImageView android:id="@+id/img_widget_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" />
+    <ImageView android:id="@+id/img_particle_layer" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" />
+    <LinearLayout android:id="@+id/face_one" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingLeft="14dp" android:paddingRight="14dp" android:paddingTop="8dp" android:paddingBottom="8dp">
+        <ImageView android:id="@+id/img_chibi_main" android:layout_width="116dp" android:layout_height="116dp" android:scaleType="fitCenter" />
+        <LinearLayout android:layout_width="1dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical" android:paddingStart="6dp">
+            <LinearLayout android:id="@+id/clock_click_zone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="bottom|center_horizontal" android:orientation="horizontal">
+                <TextClock android:id="@+id/txt_clock_main" android:layout_width="wrap_content" android:layout_height="wrap_content" android:format12Hour="HH:mm" android:format24Hour="HH:mm" android:includeFontPadding="false" android:singleLine="true" android:textColor="#0F172A" android:textSize="38sp" android:textStyle="bold" />
+                <TextClock android:id="@+id/txt_clock_sec" android:layout_width="wrap_content" android:layout_height="wrap_content" android:format12Hour=":ss" android:format24Hour=":ss" android:includeFontPadding="false" android:singleLine="true" android:textColor="#DC2626" android:textSize="20sp" android:textStyle="bold" />
+            </LinearLayout>
+            <TextView android:id="@+id/txt_charging_status" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:singleLine="true" android:text="90W" android:textColor="#B45309" android:textSize="11.5sp" android:textStyle="bold" android:visibility="gone" />
+            <TextView android:id="@+id/txt_quote_daily" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:ellipsize="end" android:gravity="center" android:lineSpacingExtra="1dp" android:maxLines="2" android:text="Chào mừng!" android:textColor="#1E40AF" android:textSize="13sp" android:textStyle="bold" />
+            <TextView android:id="@+id/txt_date_lunar" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center" android:singleLine="true" android:text="Chủ Nhật, 27/12 • Âm 19/11" android:textColor="#0F172A" android:textSize="12sp" android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/face_two" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingLeft="12dp" android:paddingRight="12dp" android:paddingTop="8dp" android:paddingBottom="8dp" android:visibility="gone">
+        <LinearLayout android:layout_width="1dp" android:layout_height="match_parent" android:layout_weight="1.15" android:gravity="center" android:orientation="vertical" android:paddingEnd="6dp">
+            <ImageView android:id="@+id/img_sun_arc" android:layout_width="match_parent" android:layout_height="1dp" android:layout_weight="1" android:scaleType="fitCenter" />
+            <FrameLayout android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginTop="4dp">
+                <ImageView android:id="@+id/img_pill_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" />
+                <TextView android:id="@+id/txt_weather_alert" android:layout_width="match_parent" android:layout_height="match_parent" android:ellipsize="end" android:gravity="center" android:lineSpacingExtra="1dp" android:maxLines="2" android:paddingLeft="6dp" android:paddingRight="6dp" android:text="📍 Phú Thạnh&#10;28°C • Độ ẩm 70%" android:textColor="#1E293B" android:textSize="10.5sp" android:textStyle="bold" />
+            </FrameLayout>
+        </LinearLayout>
+        <TextView android:layout_width="1dp" android:layout_height="match_parent" android:layout_marginTop="12dp" android:layout_marginBottom="12dp" android:background="#3364748B" />
+        <LinearLayout android:layout_width="1dp" android:layout_height="match_parent" android:layout_weight="1.1" android:gravity="center" android:orientation="vertical" android:paddingStart="6dp">
+            <ImageView android:id="@+id/img_chibi_weather" android:layout_width="96dp" android:layout_height="96dp" android:scaleType="fitCenter" />
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:gravity="center_vertical" android:orientation="horizontal">
+                <ImageView android:id="@+id/img_thermo_icon" android:layout_width="20dp" android:layout_height="30dp" android:scaleType="fitCenter" />
+                <TextView android:id="@+id/txt_temp_main" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="4dp" android:includeFontPadding="false" android:singleLine="true" android:text="28°C" android:textColor="#0F172A" android:textSize="19sp" android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>
+
+
+==================== FILE: Quan_Ly_Lich/Resources/values/strings.xml ====================
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Quản Lý Lịch 2026</string>
+    <string name="widget_name">Quản Lý Lịch 4x2</string>
+</resources>
+
+==================== FILE: Quan_Ly_Lich/Resources/xml/file_paths.xml ====================
+﻿<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="apk_updates" path="." />
+</paths>
+
+
+==================== FILE: Quan_Ly_Lich/Resources/xml/widget_info.xml ====================
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="280dp"
+    android:minHeight="108dp"
+    android:minResizeWidth="250dp"
+    android:minResizeHeight="100dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:initialLayout="@layout/widget_countdown"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:previewImage="@drawable/app_logo" />
+
+==================== FILE: Quan_Ly_Lich/WeatherAndSunHelper.cs ====================
+using System;
+using System.Globalization;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Android.Content;
+using Android.Graphics;
+using Android.Locations;
+
+namespace QuanLyLich
+{
+    public class WeatherInfo
+    {
+        public double Temp { get; set; } = 28;
+        public double TempMin { get; set; } = 24;
+        public double TempMax { get; set; } = 33;
+        public int Code { get; set; } = 1;
+        public int Humidity { get; set; } = 70;
+        public int AqiUs { get; set; } = 45;
+        public string Sunrise { get; set; } = "06:00";
+        public string Sunset { get; set; } = "17:45";
+        public string AlertText { get; set; } = "\U0001F4CD Ph\u00FA Th\u1EA1nh \u2022 28\u00B0C (M\u00E1t)";
+        public string WeatherDrawable { get; set; } = "tt_troi_dep";
+    }
+
+    public static class WeatherAndSunHelper
+    {
+        private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+
+        static WeatherAndSunHelper()
+        {
+            Http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "QuanLyLich2026/1.0 (Android)");
+        }
+
+        private static async Task<string> ResolveWardNameAsync(Context ctx, double lat, double lon)
+        {
+            string res = "";
+            string latS = lat.ToString(CultureInfo.InvariantCulture), lonS = lon.ToString(CultureInfo.InvariantCulture);
+            try {
+                string j = await Http.GetStringAsync("https://nominatim.openstreetmap" + $".org/reverse?format=jsonv2&lat={latS}&lon={lonS}&zoom=16&accept-language=vi");
+                using var d = JsonDocument.Parse(j);
+                if (d.RootElement.TryGetProperty("address", out var a))
+                    foreach (var k in new[] { "quarter", "suburb", "village", "town", "city_district" })
+                        if (a.TryGetProperty(k, out var v) && !string.IsNullOrWhiteSpace(v.GetString())) { res = v.GetString(); break; }
+            } catch { }
+            if (string.IsNullOrWhiteSpace(res)) {
+                try {
+                    string j = await Http.GetStringAsync("https://api.bigdatacloud" + $".net/data/reverse-geocode-client?latitude={latS}&longitude={lonS}&localityLanguage=vi");
+                    using var d = JsonDocument.Parse(j);
+                    res = d.RootElement.GetProperty("locality").GetString() ?? "";
+                } catch { }
+            }
+            if (string.IsNullOrWhiteSpace(res)) {
+                try {
+                    var addrs = new Geocoder(ctx, new Java.Util.Locale("vi", "VN")).GetFromLocation(lat, lon, 1);
+                    if (addrs != null && addrs.Count > 0) res = addrs[0].SubLocality ?? addrs[0].SubAdminArea ?? "";
+                } catch { }
+            }
+            return System.Text.RegularExpressions.Regex.Replace(res ?? "", "^(Ph\u01b0\u1eddng|X\u00e3|Th\u1ecb tr\u1ea5n)\\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+        }
+
+        public static async Task<WeatherInfo> FetchWeatherAsync(Context ctx)
+        {
+            var prefs = ctx.GetSharedPreferences("QuanGiaPrefs", FileCreationMode.Private);
+            double lat = double.TryParse(prefs.GetString("last_lat", "10.7832"), NumberStyles.Any, CultureInfo.InvariantCulture, out var sLat) ? sLat : 10.7832;
+            double lon = double.TryParse(prefs.GetString("last_lon", "106.6285"), NumberStyles.Any, CultureInfo.InvariantCulture, out var sLon) ? sLon : 106.6285;
+            string placeName = prefs.GetString("last_place_name", "Ph\u00FA Th\u1EA1nh");
+            if (placeName.Contains("California") || placeName.Contains("Santa Clara") || placeName.Contains("H\u1ED3 Ch\u00ED Minh")) { placeName = "Ph\u00FA Th\u1EA1nh"; prefs.Edit().PutString("last_place_name", placeName).Apply(); }
+
+            try
+            {
+                var lm = (LocationManager)ctx.GetSystemService(Context.LocationService);
+                Location bestLoc = null;
+                if (lm != null)
+                {
+                    foreach (var prov in lm.GetProviders(true))
+                    {
+                        var l = lm.GetLastKnownLocation(prov);
+                        if (l != null && (bestLoc == null || l.Time > bestLoc.Time)) bestLoc = l;
+                    }
+                }
+                if (bestLoc != null && Math.Abs(bestLoc.Latitude - 37.42) > 0.5)
+                {
+                    lat = bestLoc.Latitude; lon = bestLoc.Longitude;
+                    prefs.Edit().PutString("last_lat", lat.ToString(CultureInfo.InvariantCulture)).PutString("last_lon", lon.ToString(CultureInfo.InvariantCulture)).Apply();
+                    string resolved = await ResolveWardNameAsync(ctx, lat, lon);
+                    if (!string.IsNullOrWhiteSpace(resolved)) { placeName = resolved; prefs.Edit().PutString("last_place_name", placeName).Apply(); }
+                }
+            }
+            catch { }
+
+            string latS = lat.ToString(CultureInfo.InvariantCulture);
+            string lonS = lon.ToString(CultureInfo.InvariantCulture);
+            string iqKey = prefs.GetString("airvisual_api_key", "");
+            string iqKey = prefs.GetString("airvisual_api_key", "");
+
+            if (!string.IsNullOrWhiteSpace(iqKey))
+            {
+                try
+                {
+                    string iqHost = "api.airvisual\x2ecom";
+                    string iqUrl = $"https://{iqHost}/v2/nearest_city?lat={latS}&lon={lonS}&key={iqKey.Trim()}";
+                    string iqJson = await Http.GetStringAsync(iqUrl);
+                    var res = ParseAirVisual(iqJson, placeName);
+                    prefs.Edit().PutString("cached_av_json", iqJson).Apply();
+                    return res;
+                }
+                catch { }
+            }
+
+            try
+            {
+                string meteoHost = "api.open-meteo\x2ecom";
+                string aqiHost = "air-quality-api.open-meteo\x2ecom";
+                string wUrl = $"https://{meteoHost}/v1/forecast?latitude={latS}&longitude={lonS}&current=temperature_2m,relative_humidity_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto";
+                string aUrl = $"https://{aqiHost}/v1/air-quality?latitude={latS}&longitude={lonS}&current=us_aqi";
+
+                var tWeather = Http.GetStringAsync(wUrl);
+                var tAqi = Http.GetStringAsync(aUrl);
+                await Task.WhenAll(tWeather, tAqi);
+
+                int aqiVal = 45;
+                try
+                {
+                    using var aDoc = JsonDocument.Parse(tAqi.Result);
+                    aqiVal = (int)Math.Round(aDoc.RootElement.GetProperty("current").GetProperty("us_aqi").GetDouble());
+                }
+                catch { }
+
+                prefs.Edit().PutString("cached_weather_json", tWeather.Result).PutInt("cached_aqi", aqiVal).Apply();
+                var res = ParseMeteo(tWeather.Result, aqiVal);
+                res.AlertText = $"\U0001F4CD {placeName} \u2022 {res.AlertText}";
+                return res;
+            }
+            catch
+            {
+                string cached = prefs.GetString("cached_weather_json", "");
+                int cAqi = prefs.GetInt("cached_aqi", 45);
+                if (!string.IsNullOrEmpty(cached))
+                {
+                    var res = ParseMeteo(cached, cAqi);
+                    res.AlertText = $"\U0001F4CD {placeName} \u2022 {res.AlertText}";
+                    return res;
+                }
+                return new WeatherInfo { AlertText = $"\U0001F4CD {placeName} \u2022 28\u00B0C (M\u00E1t)" };
+            }
+        }
+
+        private static WeatherInfo ParseAirVisual(string json, string fallbackPlace)
+        {
+            using var doc = JsonDocument.Parse(json);
+            var data = doc.RootElement.GetProperty("data");
+            string city = data.GetProperty("city").GetString() ?? fallbackPlace;
+            var cur = data.GetProperty("current");
+            var w = cur.GetProperty("weather");
+            var p = cur.GetProperty("pollution");
+            double t = w.GetProperty("tp").GetDouble();
+            int hum = w.GetProperty("hu").GetInt32();
+            string ic = w.GetProperty("ic").GetString() ?? "01d";
+            int aqi = p.GetProperty("aqius").GetInt32();
+
+            string aqiStatus = aqi <= 50 ? "T\u1ED1t" : aqi <= 100 ? "Trung b\u00ECnh" : "K\u00E9m";
+            string drw = ic.StartsWith("09") || ic.StartsWith("10") || ic.StartsWith("11") ? "tt_mua" : t >= 34 ? "tt_nang" : t <= 21 ? "tt_lanh" : ic.StartsWith("03") || ic.StartsWith("04") ? "tt_am_u" : "tt_troi_dep";
+            return new WeatherInfo
+            {
+                Temp = t, TempMin = t - 4, TempMax = t + 4, Humidity = hum, AqiUs = aqi,
+                AlertText = $"\U0001F4CD {city} \u2022 {t:0}\u00B0C ({(t >= 33 ? "N\u1EAFng g\u1EAFt" : t <= 22 ? "Se l\u1EA1nh" : "M\u00E1t")})",
+                WeatherDrawable = drw
+            };
+        }
+
+        private static WeatherInfo ParseMeteo(string json, int aqi)
+        {
+            using var doc = JsonDocument.Parse(json);
+            var cur = doc.RootElement.GetProperty("current");
+            var daily = doc.RootElement.GetProperty("daily");
+            double t = cur.GetProperty("temperature_2m").GetDouble();
+            int hum = cur.GetProperty("relative_humidity_2m").GetInt32();
+            int code = cur.GetProperty("weather_code").GetInt32();
+            double tMax = daily.GetProperty("temperature_2m_max")[0].GetDouble();
+            double tMin = daily.GetProperty("temperature_2m_min")[0].GetDouble();
+            string sr = daily.GetProperty("sunrise")[0].GetString() ?? "";
+            string ss = daily.GetProperty("sunset")[0].GetString() ?? "";
+            sr = sr.Length >= 16 ? sr.Substring(11, 5) : "06:00";
+            ss = ss.Length >= 16 ? ss.Substring(11, 5) : "17:45";
+
+            string st = code >= 95 ? "Gi\u00F4ng s\u00E9t" : code >= 51 ? "C\u00F3 m\u01B0a" : t >= 33 ? "N\u1EAFng g\u1EAFt" : t <= 22 ? "Se l\u1EA1nh" : "M\u00E1t";
+            string drw = code >= 51 ? "tt_mua" : t >= 34 ? "tt_nang" : t <= 21 ? "tt_lanh" : code >= 2 ? "tt_am_u" : "tt_troi_dep";
+            return new WeatherInfo { Temp = t, TempMin = tMin, TempMax = tMax, Code = code, Humidity = hum, AqiUs = aqi, Sunrise = sr, Sunset = ss, AlertText = $"{t:0}\u00B0C ({st})", WeatherDrawable = drw };
+        }
+
+        public static Bitmap DrawFaceTwoBackground(int w, int h, float radius, int alpha)
+        {
+            var bmp = Bitmap.CreateBitmap(w, h, Bitmap.Config.Argb8888);
+            using var c = new Canvas(bmp);
+            using var p = new Paint(PaintFlags.AntiAlias);
+            p.SetShader(new LinearGradient(0, 0, w, 0, Color.Argb(alpha, 224, 242, 254), Color.Argb(alpha, 254, 245, 228), Shader.TileMode.Clamp));
+            c.DrawRoundRect(new RectF(2, 2, w - 2, h - 2), radius, radius, p);
+            using var stroke = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(180, 255, 255, 255), StrokeWidth = 3f };
+            stroke.SetStyle(Paint.Style.Stroke);
+            c.DrawRoundRect(new RectF(2, 2, w - 2, h - 2), radius, radius, stroke);
+            return bmp;
+        }
+
+        public static Bitmap DrawPillBox(int w, int h)
+        {
+            var bmp = Bitmap.CreateBitmap(w, h, Bitmap.Config.Argb8888);
+            using var c = new Canvas(bmp);
+            using var p = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(245, 255, 255, 255) };
+            c.DrawRoundRect(new RectF(2, 2, w - 2, h - 2), 20f, 20f, p);
+            using var b = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(60, 148, 163, 184), StrokeWidth = 2f };
+            b.SetStyle(Paint.Style.Stroke);
+            c.DrawRoundRect(new RectF(2, 2, w - 2, h - 2), 20f, 20f, b);
+            return bmp;
+        }
+
+        public static Bitmap DrawFlipDots(bool isFaceTwo)
+        {
+            int w = 84, h = 44;
+            var bmp = Bitmap.CreateBitmap(w, h, Bitmap.Config.Argb8888);
+            using var c = new Canvas(bmp);
+            using var bg = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(45, 100, 116, 139) };
+            c.DrawRoundRect(new RectF(2, 2, w - 2, h - 2), 22f, 22f, bg);
+            using var active = new Paint(PaintFlags.AntiAlias) { Color = Color.Rgb(51, 65, 85) };
+            using var inactive = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(140, 148, 163, 184) };
+            inactive.SetStyle(Paint.Style.Stroke); inactive.StrokeWidth = 2.5f;
+            c.DrawCircle(28f, 22f, 7f, isFaceTwo ? inactive : active);
+            c.DrawCircle(56f, 22f, 7f, isFaceTwo ? active : inactive);
+            return bmp;
+        }
+
+        public static Bitmap DrawThermometerBadge(double temp)
+        {
+            int w = 54, h = 84;
+            var bmp = Bitmap.CreateBitmap(w, h, Bitmap.Config.Argb8888);
+            using var c = new Canvas(bmp);
+            bool isCold = temp <= 22.0;
+            bool isHot = temp >= 33.0;
+            Color mainCol = isCold ? Color.Rgb(2, 132, 199) : isHot ? Color.Rgb(220, 38, 38) : Color.Rgb(245, 158, 11);
+            Color lightCol = isCold ? Color.Rgb(186, 230, 253) : isHot ? Color.Rgb(254, 202, 202) : Color.Rgb(254, 243, 199);
+
+            using var badgeP = new Paint(PaintFlags.AntiAlias) { Color = mainCol };
+            c.DrawCircle(w / 2f, 15f, 13f, badgeP);
+            using var symP = new Paint(PaintFlags.AntiAlias) { Color = isCold ? Color.White : Color.Rgb(253, 224, 71), StrokeWidth = 2.2f };
+            if (isCold)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    double a = i * Math.PI / 3;
+                    c.DrawLine(w / 2f - (float)(8 * Math.Cos(a)), 15f - (float)(8 * Math.Sin(a)), w / 2f + (float)(8 * Math.Cos(a)), 15f + (float)(8 * Math.Sin(a)), symP);
+                }
+            }
+            else
+            {
+                c.DrawCircle(w / 2f, 15f, 5.5f, symP);
+                for (int i = 0; i < 8; i++)
+                {
+                    double a = i * Math.PI / 4;
+                    c.DrawLine(w / 2f + (float)(7 * Math.Cos(a)), 15f + (float)(7 * Math.Sin(a)), w / 2f + (float)(10 * Math.Cos(a)), 15f + (float)(10 * Math.Sin(a)), symP);
+                }
+            }
+
+            using var shellP = new Paint(PaintFlags.AntiAlias) { Color = lightCol };
+            c.DrawRoundRect(new RectF(w / 2f - 6.5f, 31f, w / 2f + 6.5f, 70f), 6.5f, 6.5f, shellP);
+            c.DrawCircle(w / 2f, 71f, 11f, shellP);
+
+            float ratio = (float)Math.Clamp((temp - 10.0) / 32.0, 0.22, 0.92);
+            float topY = 66f - ratio * 31f;
+            using var mercP = new Paint(PaintFlags.AntiAlias) { Color = mainCol };
+            c.DrawRoundRect(new RectF(w / 2f - 3.8f, topY, w / 2f + 3.8f, 70f), 3.8f, 3.8f, mercP);
+            c.DrawCircle(w / 2f, 71f, 8f, mercP);
+            return bmp;
+        }
+
+        public static Bitmap DrawSunArc(WeatherInfo w, DateTime now)
+        {
+            int width = 340, height = 135;
+            var bmp = Bitmap.CreateBitmap(width, height, Bitmap.Config.Argb8888);
+            using var canvas = new Canvas(bmp);
+            bool isNight = now.Hour >= 18 || now.Hour < 6;
+
+            using var horizonPaint = new Paint(PaintFlags.AntiAlias) { Color = Color.Argb(70, 71, 85, 105), StrokeWidth = 2f };
+            canvas.DrawLine(20, height - 30, width - 20, height - 30, horizonPaint);
+
+            using var arcPaint = new Paint(PaintFlags.AntiAlias) { Color = isNight ? Color.Rgb(99, 102, 241) : Color.Rgb(245, 158, 11), StrokeWidth = 4.5f };
+            arcPaint.SetStyle(Paint.Style.Stroke);
+            arcPaint.SetPathEffect(new DashPathEffect(new float[] { 10, 8 }, 0));
+            canvas.DrawArc(new RectF(46, 18, width - 46, height * 1.48f), 180, 180, false, arcPaint);
+
+            using var textPaint = new Paint(PaintFlags.AntiAlias) { Color = Color.Rgb(51, 65, 85), TextSize = 23f };
+            textPaint.SetTypeface(Typeface.DefaultBold);
+            string leftLbl = isNight ? w.Sunset : w.Sunrise;
+            string rightLbl = isNight ? w.Sunrise : w.Sunset;
+            canvas.DrawText(leftLbl, 18, height - 6, textPaint);
+            canvas.DrawText(rightLbl, width - 84, height - 6, textPaint);
+
+            double progress = isNight
+                ? ((now.Hour >= 18 ? now.Hour - 18 : now.Hour + 6) * 60 + now.Minute) / 720.0
+                : (now.Hour * 60 + now.Minute - 360) / 705.0;
+            progress = Math.Clamp(progress, 0.06, 0.94);
+            double angle = Math.PI * (1.0 - progress);
+            float cx = (float)(width / 2.0 + (width / 2.0 - 46) * Math.Cos(angle));
+            float cy = (float)(height - 30 - (height - 52) * Math.Sin(angle));
+
+            using var glow = new Paint(PaintFlags.AntiAlias) { Color = isNight ? Color.Argb(75, 99, 102, 241) : Color.Argb(85, 245, 158, 11) };
+            canvas.DrawCircle(cx, cy, 22f, glow);
+
+            if (isNight)
+            {
+                using var moon = new Paint(PaintFlags.AntiAlias) { Color = Color.Rgb(234, 179, 8) };
+                canvas.DrawCircle(cx, cy, 13.5f, moon);
+                using var cut = new Paint(PaintFlags.AntiAlias);
+                cut.SetXfermode(new PorterDuffXfermode(PorterDuff.Mode.Clear));
+                canvas.DrawCircle(cx + 6f, cy - 4f, 11f, cut);
+                using var star = new Paint(PaintFlags.AntiAlias) { Color = Color.Rgb(234, 179, 8) };
+                canvas.DrawCircle(cx - 24f, cy - 10f, 3f, star);
+                canvas.DrawCircle(cx + 22f, cy - 14f, 2.5f, star);
+                canvas.DrawCircle(cx + 18f, cy + 10f, 2f, star);
+            }
+            else
+            {
+                using var sun = new Paint(PaintFlags.AntiAlias) { Color = Color.Rgb(245, 158, 11), StrokeWidth = 3f };
+                canvas.DrawCircle(cx, cy, 13f, sun);
+                for (int i = 0; i < 8; i++)
+                {
+                    double a = i * Math.PI / 4;
+                    canvas.DrawLine(cx + (float)(16 * Math.Cos(a)), cy + (float)(16 * Math.Sin(a)), cx + (float)(21 * Math.Cos(a)), cy + (float)(21 * Math.Sin(a)), sun);
+                }
+            }
+            return bmp;
+        }
+    }
+}
+
+==================== FILE: Quan_Ly_Lich/WidgetActionActivity.cs ====================
+using Android.App;
+using Android.Content;
+using Android.OS;
+
+namespace QuanLyLich
+{
+    [Activity(Name = "com.tomk.quanlylich2026.WidgetActionActivity", Exported = true, TaskAffinity = "", ExcludeFromRecents = true, NoHistory = true, Theme = "@android:style/Theme.NoDisplay")]
+    public class WidgetActionActivity : Activity
+    {
+        protected override void OnCreate(Bundle savedInstanceState)
+        {
+            base.OnCreate(savedInstanceState);
+            string act = Intent?.Data?.LastPathSegment ?? Intent?.GetStringExtra("act") ?? "";
+            var prefs = GetSharedPreferences("QuanGiaPrefs", FileCreationMode.Private);
+
+            if (act == "FLIP")
+            {
+                bool next = !prefs.GetBoolean("show_face_two", false);
+                prefs.Edit().PutBoolean("show_face_two", next).Commit();
+                FridayWidgetProvider.RefreshAll(ApplicationContext, false);
+            }
+            else if (act == "QUOTE")
+            {
+                int off = prefs.GetInt("quote_offset", 0) + 1;
+                prefs.Edit().PutInt("quote_offset", off).Commit();
+                FridayWidgetProvider.RefreshAll(ApplicationContext, false);
+            }
+            else if (act == "CLOCK")
+            {
+                bool opened = false;
+                string[] pkgs = { "com.sec.android.app.clockpackage", "com.android.deskclock", "com.google.android.deskclock" };
+                foreach (var p in pkgs)
+                {
+                    try { var i = PackageManager?.GetLaunchIntentForPackage(p); if (i != null) { i.AddFlags(ActivityFlags.NewTask); StartActivity(i); opened = true; break; } } catch { }
+                }
+                if (!opened) { try { var i = new Intent(Android.Provider.AlarmClock.ActionShowAlarms); i.AddFlags(ActivityFlags.NewTask); StartActivity(i); } catch { } }
+            }
+            else if (act == "APP")
+            {
+                var i = new Intent(ApplicationContext, typeof(MainActivity));
+                i.AddFlags(ActivityFlags.NewTask | ActivityFlags.ClearTop);
+                StartActivity(i);
+            }
+            Finish();
+        }
+    }
+}

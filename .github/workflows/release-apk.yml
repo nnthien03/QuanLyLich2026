@@ -22,7 +22,7 @@ jobs:
       - name: Sync Version & Build Signed APK
         working-directory: Quan_Ly_Lich
         run: |
-          VER=$((34 + ${{ github.run_number }}))
+          VER=$((50 + ${{ github.run_number }}))
           MAJ=$((VER / 10 + 1))
           MIN=$((VER % 10))
           DISP="${MAJ}.${MIN}"

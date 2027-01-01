@@ -453,8 +453,18 @@ namespace QuanLyLich
         private void AddToggle(ViewGroup p, string label, string key, bool def) { var sw = new Switch(this) { Text = label, Checked = _prefs.GetBoolean(key, def) }; sw.SetTextColor(Color.Rgb(30, 41, 59)); sw.SetPadding(4, 14, 4, 14); sw.CheckedChange += (s, e) => { _prefs.Edit().PutBoolean(key, e.IsChecked).Apply(); FridayWidgetProvider.RefreshAll(this, false); }; p.AddView(sw); }
         private void ShowAlert(string title, string msg) => new AlertDialog.Builder(this).SetTitle(title).SetMessage(msg).SetPositiveButton("\u0110\u00F3ng", (s, e) => { }).Show();
         private void PromptInput(string title, string hint, Action<string> onOk) { var et = new EditText(this) { Hint = hint }; new AlertDialog.Builder(this).SetTitle(title).SetView(et).SetPositiveButton("L\u01B0u", (s, e) => { if (!string.IsNullOrWhiteSpace(et.Text)) onOk(et.Text.Trim()); }).SetNegativeButton("H\u1EE7y", (s, e) => { }).Show(); }
+
+        public override void OnBackPressed()
+        {
+            if (_currentTab == 2 && _settingsPage > 0) { _settingsPage = 0; RenderScreen(); return; }
+            if (_currentTab != 0) { _currentTab = 0; _settingsPage = 0; RenderScreen(); return; }
+            MoveTaskToBack(true);
+        }
+
+        public override bool OnKeyDown(Keycode keyCode, KeyEvent e)
+        {
+            if (keyCode == Keycode.Back) { OnBackPressed(); return true; }
+            return base.OnKeyDown(keyCode, e);
+        }
     }
 }
-
-
-

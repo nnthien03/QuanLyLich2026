@@ -363,16 +363,6 @@ namespace QuanLyLich
                 card2.AddView(bPin); _contentBox.AddView(card2);
             }
             if (_settingsPage > 0) { var btnBack = MakeChipBtn("\u2190 Quay l\u1EA1i 5 m\u1EE5c Ti\u1EC7n \u00CDch & C\u00E0i \u0110\u1EB7t", Color.Rgb(226, 232, 240), Color.Rgb(15, 23, 42)); btnBack.Click += (s, e) => { _settingsPage = 0; _prefs.Edit().PutInt("test_slot", -1).PutString("test_event", "").Apply(); FridayWidgetProvider.RefreshAll(this, false); RenderScreen(); }; _pinnedTopBox.AddView(btnBack); }
-            if (_settingsPage == 0)
-            {
-                var menuCard = MakeWhiteCard();
-                AddMenuRow(menuCard, "1. \U0001F441 Ki\u1EC3m tra & M\u00F4 ph\u1ECFng Widget", "Test nhanh 21 m\u1ED1c gi\u1EDD, 19 ng\u00E0y l\u1EC5 & ch\u1ECDn ng\u00E0y b\u1EA5t k\u1EF3", () => { _settingsPage = 1; RenderScreen(); });
-                AddMenuRow(menuCard, "2. \U0001F3A8 Giao di\u1EC7n Widget & Ghim m\u00E0n h\u00ECnh", "Ch\u1EC9nh m\u00E0u & font M\u1EB7t 1, M\u1EB7t 2 & ghim 4x2", () => { _settingsPage = 2; RenderScreen(); });
-                AddMenuRow(menuCard, "3. \U0001F50A Th\u00F4ng b\u00E1o & Gi\u1ECDng n\u00F3i Ti\u1EBFng Vi\u1EC7t", "Gi\u1ECDng \u0111\u1ECDc TTS, ngh\u1EC9 Ch\u1EE7 Nh\u1EADt & tai nghe", () => { _settingsPage = 3; RenderScreen(); });
-                AddMenuRow(menuCard, "4. \U0001F4E6 S\u1ED5 Gi\u1ED7 \u00C2m L\u1ECBch & H\u1ED9p Th\u1EDDi Gian", "L\u01B0u ng\u00E0y gi\u1ED7/sinh nh\u1EADt \u00C2L & S\u1ED5 l\u01B0u ni\u1EC7m", () => { _settingsPage = 4; RenderScreen(); });
-                AddMenuRow(menuCard, "5. \u2139 Th\u00F4ng tin \u1EE9ng d\u1EE5ng & B\u1EA3n quy\u1EC1n", "Phi\u00EAn b\u1EA3n, ng\u00E0y c\u00E0i \u0111\u1EB7t & b\u1EA3n quy\u1EC1n TomK", () => { _settingsPage = 5; RenderScreen(); });
-                _contentBox.AddView(menuCard);
-            }
             else if (_settingsPage == 1)
             {
                 int curSlot = _prefs.GetInt("test_slot", -1); string curEv = _prefs.GetString("test_event", ""); var barCard = MakeWhiteCard();

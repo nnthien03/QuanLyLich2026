@@ -81,7 +81,48 @@ namespace QuanLyLich
         protected override void OnResume() { base.OnResume(); _sensorMgr?.RegisterListener(this, _sensorMgr.GetDefaultSensor(SensorType.Accelerometer), SensorDelay.Ui); }
         protected override void OnPause() { base.OnPause(); _sensorMgr?.UnregisterListener(this); }
         public void OnAccuracyChanged(Sensor sensor, SensorStatus accuracy) { }
-        public void OnSensorChanged(SensorEvent e) { if (_currentTab == 0 && e.Sensor.Type == SensorType.Accelerometer && Math.Sqrt(e.Values[0]*e.Values[0]+e.Values[1]*e.Values[1]+e.Values[2]*e.Values[2]) > 22 && Java.Lang.JavaSystem.CurrentTimeMillis() - _lastShake > 1500) { _lastShake = Java.Lang.JavaSystem.CurrentTimeMillis(); DrawFortuneStick(); } }
+        public void OnSensorChanged(SensorEvent e) { if (_currentTab == 0 && e.Sensor.Type == SensorType.Accelerometer && Math.Sqrt(e.Values[0]*e.Values[0]+e.Values[1]*e.Values[1]+e.Values[2]*e.Values[2]) > 22 && Java.Lang.JavaSystem.CurrentTimeMillis() - _lastShake > 1500) { _lastShake = Java.Lang.JavaSystem.CurrentTimeMillis(); DrawFortuneStick(); }
+            _ = CheckAppUpdateAsync(true);
+        }
+
+        private async System.Threading.Tasks.Task CheckAppUpdateAsync(bool silent)
+        {
+            if (!silent) Toast.MakeText(this, "\u0110ang ki\u1EC3m tra phi\u00EAn b\u1EA3n m\u1EDBi...", ToastLength.Short)?.Show();
+            try
+            {
+                var pkg = PackageManager.GetPackageInfo(PackageName, 0);
+                using var http = new System.Net.Http.HttpClient();
+                http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "QuanLyLich2026");
+                string json = await http.GetStringAsync("https://api.github" + ".com/repos/nnthien03/QuanLyLich2026/releases/latest");
+                using var doc = System.Text.Json.JsonDocument.Parse(json);
+                string tag = doc.RootElement.GetProperty("tag_name").GetString().TrimStart('v', 'V');
+                string[] parts = tag.Split("-b");
+                string rDisp = parts[0];
+                long rBuild = parts.Length > 1 && long.TryParse(parts[1], out var b) ? b : 0;
+                long curBuild = Build.VERSION.SdkInt >= BuildVersionCodes.P ? pkg.LongVersionCode : pkg.VersionCode;
+                bool hasNew = rBuild > 0 ? (rBuild > curBuild) : (rDisp != pkg.VersionName);
+                string apkUrl = doc.RootElement.GetProperty("assets")[0].GetProperty("browser_download_url").GetString();
+                if (!hasNew) { if (!silent) Toast.MakeText(this, "B\u1EA1n \u0111ang d\u00F9ng phi\u00EAn b\u1EA3n m\u1EDBi nh\u1EA5t!", ToastLength.Short)?.Show(); return; }
+                async System.Threading.Tasks.Task DoInstall()
+                {
+                    Toast.MakeText(this, $"\u0110ang t\u1EA3i b\u1EA3n {tag}...", ToastLength.Long)?.Show();
+                    byte[] bytes = await http.GetByteArrayAsync(apkUrl);
+                    var apkFile = new Java.IO.File(CacheDir, "update.apk");
+                    System.IO.File.WriteAllBytes(apkFile.AbsolutePath, bytes);
+                    var uri = AndroidX.Core.Content.FileProvider.GetUriForFile(this, "com.tomk.quanlylich2026.fileprovider", apkFile);
+                    var intent = new Intent(Intent.ActionView);
+                    intent.SetDataAndType(uri, "application/vnd.android.package-archive");
+                    intent.AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.NewTask);
+                    StartActivity(intent);
+                }
+                if (!silent) { await DoInstall(); return; }
+                new AlertDialog.Builder(this).SetTitle($"\U0001F389 C\u00F3 phi\u00EAn b\u1EA3n m\u1EDBi ({tag})")
+                    .SetMessage("\u0110\u00E3 c\u00F3 b\u1EA3n c\u1EADp nh\u1EADt m\u1EDBi tr\u00EAn GitHub. B\u1EA1n c\u00F3 mu\u1ED1n t\u1EA3i v\u00E0 c\u00E0i \u0111\u1EB7t ngay kh\u00F4ng?")
+                    .SetPositiveButton("C\u1EADp nh\u1EADt ngay", async (s, e) => { try { await DoInstall(); } catch (Exception ex) { ShowAlert("L\u1ED7i c\u1EADp nh\u1EADt", ex.Message); } })
+                    .SetNegativeButton("\u0110\u1EC3 sau", (s, e) => { }).Show();
+            }
+            catch (Exception ex) { if (!silent) ShowAlert("L\u1ED7i c\u1EADp nh\u1EADt", ex.Message); }
+        }
 
         private void RenderScreen()
         {
@@ -327,31 +368,7 @@ namespace QuanLyLich
                 AddCenteredText(card, "Qu\u1EA3n L\u00FD L\u1ECBch 2026 Pro", 17, Color.Rgb(15, 23, 42), true);
                 AddCenteredText(card, $"Phi\u00EAn b\u1EA3n: {pkg.VersionName}\nC\u00E0i \u0111\u1EB7t: {ins:dd/MM/yyyy HH:mm} \u2022 C\u1EADp nh\u1EADt: {upd:dd/MM/yyyy HH:mm}\n\u00A9 2026 Qu\u1EA3n L\u00FD L\u1ECBch \u2022 B\u1EA3n quy\u1EC1n thu\u1ED9c v\u1EC1 TomK.", 12.5f, Color.Rgb(71, 85, 105), false);
                 var bUpd = MakeChipBtn("\uD83D\uDD04 Ki\u1EC3m tra & C\u1EADp nh\u1EADt b\u1EA3n m\u1EDBi", Color.Rgb(236, 253, 245), Color.Rgb(5, 150, 105));
-                bUpd.Click += async (s, e) => {
-                    Toast.MakeText(this, "\u0110ang ki\u1EC3m tra phi\u00EAn b\u1EA3n m\u1EDBi...", ToastLength.Short)?.Show();
-                    try {
-                        using var http = new System.Net.Http.HttpClient();
-                        http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "QuanLyLich2026");
-                        string apiUrl = "https://api.github" + ".com/repos/nnthien03/QuanLyLich2026/releases/latest";
-                        string json = await http.GetStringAsync(apiUrl);
-                        using var doc = System.Text.Json.JsonDocument.Parse(json);
-                        string latestVer = doc.RootElement.GetProperty("tag_name").GetString().TrimStart('v', 'V');
-                        string apkUrl = doc.RootElement.GetProperty("assets")[0].GetProperty("browser_download_url").GetString();
-                        if (latestVer != pkg.VersionName) {
-                            Toast.MakeText(this, $"\u0110ang t\u1EA3i b\u1EA3n {latestVer}...", ToastLength.Long)?.Show();
-                            byte[] bytes = await http.GetByteArrayAsync(apkUrl);
-                            var apkFile = new Java.IO.File(CacheDir, "update.apk");
-                            System.IO.File.WriteAllBytes(apkFile.AbsolutePath, bytes);
-                            var uri = AndroidX.Core.Content.FileProvider.GetUriForFile(this, "com.tomk.quanlylich2026.fileprovider", apkFile);
-                            var intent = new Intent(Intent.ActionView);
-                            intent.SetDataAndType(uri, "application/vnd.android.package-archive");
-                            intent.AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.NewTask);
-                            StartActivity(intent);
-                        } else {
-                            Toast.MakeText(this, "B\u1EA1n \u0111ang d\u00F9ng phi\u00EAn b\u1EA3n m\u1EDBi nh\u1EA5t!", ToastLength.Short)?.Show();
-                        }
-                    } catch (Exception ex) { ShowAlert("L\u1ED7i c\u1EADp nh\u1EADt", ex.Message); }
-                };
+                bUpd.Click += async (s, e) => await CheckAppUpdateAsync(false);
                 card.AddView(bUpd);
                 _contentBox.AddView(card);
             }
